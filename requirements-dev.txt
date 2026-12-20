@@ -1,0 +1,3 @@
+# Tools for building, testing and coverage. Install: pip install -r requirements-dev.txt
+platformio==6.2.0
+gcovr==8.9
