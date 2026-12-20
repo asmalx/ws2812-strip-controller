@@ -74,9 +74,9 @@ The prebuilt binary ends up in `.pio/build/esp8266/firmware.bin`.
 
 | Control | Range | Meaning |
 |---------|-------|---------|
-| Smoothness | 1–255 | Animation frame rate in Hz (values below 5 are treated as 5). Higher = faster motion of the clouds |
-| Color switch period | 1–1800 s | How long it takes the theme hue to drift to a new random colour |
-| Mode period | 1–3600 s | How long each enabled mode stays on before switching to the next one |
+| Speed | 5–255 | Frame rate in Hz. Each frame moves the noise one row, so a higher value gives faster movement |
+| Color change time | 1–1800 s | Time for the theme hue to move to a new random colour |
+| Mode time | 1–3600 s | How long each enabled mode stays on before switching to the next one |
 | Modes | checkboxes | Which effects take part in the cycle. At least one is always kept enabled |
 
 Settings live in RAM only and reset to defaults on power-cycle.
@@ -86,7 +86,7 @@ Settings live in RAM only and reset to defaults on power-cycle.
 | Endpoint | Description |
 |----------|-------------|
 | `GET /` | Settings page |
-| `GET /state` | Current settings as JSON: `{"smoothness":1,"colorPeriodSec":6,"modePeriodSec":10,"modesMask":1}` |
+| `GET /state` | Current settings as JSON: `{"smoothness":5,"colorPeriodSec":6,"modePeriodSec":10,"modesMask":1}` |
 | `GET /set?sp=&cp=&mp=&mask=` | Update any subset of settings; values are clamped to the ranges above |
 
 `mask` is a bit field: bit 0 is mode 1, bit 1 is mode 2, bit 2 is mode 3.
@@ -94,39 +94,43 @@ Settings live in RAM only and reset to defaults on power-cycle.
 ## How it works
 
 ```
-             ┌─────────────┐   12-bit rows   ┌──────────────┐  hue/sat/val  ┌──────────────┐
- LFSR32 ───▶ │ PerlinNoise │ ──────────────▶ │  renderer    │ ─────────────▶│ WS2812Driver │──▶ strip
- (random)    │ coarse+fine │                 │ (per mode)   │  HSV → GRB    │ (NeoPixelBus)│
+             ┌─────────────┐   12-bit rows   ┌──────────────┐      RGB      ┌──────────────┐
+ Lfsr32 ───▶ │ PerlinNoise │ ──────────────▶ │  renderer    │ ─────────────▶│ NeoPixelBus  │──▶ strip
+ (random)    │ coarse+fine │                 │ (per mode)   │  HSV → RGB    │  (DMA, GPIO3)│
              └─────────────┘                 └──────────────┘               └──────────────┘
                                                     ▲
-                 AccessPoint (captive portal) ──────┘ settings
+                   WebPortal (captive portal) ──────┘ settings
 ```
 
-- **`LFSR32`** (`RandomGenerators.*`) is a 32-bit linear-feedback shift register that produces
+- **`Lfsr32`** (`noise.*`) is a 32-bit linear-feedback shift register that produces
   random bytes.
 - **`PerlinNoise`** builds a 2-D gradient-noise field one row at a time. The X axis is the LED
-  index and the Y axis is time: every frame `nextSequence()` returns the next row, so the pattern
+  index and the Y axis is time: every frame `nextRow()` returns the next row, so the pattern
   slides smoothly. Gradients take one of 4 directions; the result is a 12-bit value (0–4095).
   Two fields are summed: a coarse one (cell size 42 LEDs) and a fine one (cell size 11 LEDs).
-- **Renderers** in `main.cpp` turn the summed field (≈0–8190, centred at ≈4095) into colours:
+- **Renderers** in `animation.cpp` turn the summed field (≈0–8190, centred at ≈4095) into colours:
   - *Cloud*: hue = theme hue + offset proportional to the field.
   - *Bicolour gap*: the sign of the field picks the theme hue or its complement; the distance from
     the centre sets brightness, so zero crossings become dark gaps.
   - *Saturation cloud*: the field sets saturation, hue is constant.
 - **Theme hue** moves along the shorter way round the colour wheel towards a random target,
   then picks a new target.
-- **`WS2812Driver`** converts HSV to RGB with integer maths. Hue is on a 0–1535 scale: 6 sectors
+- **`hsvToRgb()`** (`color.*`) converts HSV to RGB with integer maths. Hue is on a 0–1535 scale: 6 sectors
   of 256 steps.
-- **`AccessPoint`** runs a soft-AP, a wildcard DNS server and the web server.
+- **`WebPortal`** runs a soft-AP, a wildcard DNS server and the web server.
 
 ## Project layout
 
 ```
-platformio.ini         PlatformIO configuration (esp8285 target, NeoPixelBus dependency)
-src/
-  main.cpp             configuration, effects, mode scheduler, setup()/loop()
-  AccessPoint.*        soft-AP + captive portal + settings web UI
-  RandomGenerators.*   LFSR32 random generator and 1-D Perlin noise field
-  ws2812Driver.*       HSV → GRB buffer and NeoPixelBus output
+platformio.ini          PlatformIO configuration
+secrets.ini.example     template for the git-ignored secrets.ini (Wi-Fi credentials)
+lib/effects/src/        portable effect engine, no Arduino dependency
+  noise.*               Lfsr32 random source, row-by-row Perlin noise
+  color.*               integer HSV to RGB, hue helpers
+  settings.*            user settings with range checks
+  animation.*           modes, theme hue drift, mode switching, rendering
+src/                    ESP8266-only code
+  main.cpp              configuration, setup(), loop(), frame timing
+  web_portal.*          Wi-Fi access point, captive portal, HTTP API
+  web_page.h            settings page (HTML)
 ```
-
