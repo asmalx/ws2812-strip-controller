@@ -60,6 +60,19 @@ pio device monitor          # serial monitor (74880 baud shows ROM boot messages
 
 The prebuilt binary ends up in `.pio/build/esp8266/firmware.bin`.
 
+## Tests
+
+The effect engine in `lib/effects` has unit tests. They run on your computer, not on the board.
+
+```bash
+pio test -e native          # run the unit tests (Unity)
+scripts/coverage.sh         # run the tests and make coverage/index.html (needs gcovr)
+```
+
+The coverage script fails if line coverage of `lib/` goes below 90 %.
+Regression tests lock the exact output of each effect. If you change an effect on purpose,
+update the expected checksums in `test/test_animation/test_main.cpp`.
+
 ## Usage
 
 1. Power the board. It starts a Wi-Fi access point:

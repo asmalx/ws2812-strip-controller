@@ -1,0 +1,220 @@
+#include <unity.h>
+#include "animation.h"
+
+void setUp() {}
+void tearDown() {}
+
+static constexpr uint8_t LEDS = 99;
+
+static uint32_t fnv1a(uint32_t hash, uint8_t byte)
+{
+    return (hash ^ byte) * 16777619u;
+}
+
+// Checksum of 500 frames at 5 fps in one fixed mode.
+static uint32_t renderHash(uint8_t mode)
+{
+    Settings s;
+    s.setModesMask(1 << mode);
+    s.setModePeriod(3600);
+    Animation a(LEDS, 21, 0);
+    Rgb out[LEDS];
+    uint32_t hash = 2166136261u;
+    for (uint32_t frame = 0; frame < 500; frame++)
+    {
+        a.update(frame * 200, s);
+        a.render(out);
+        for (const Rgb &c : out)
+        {
+            hash = fnv1a(hash, c.r);
+            hash = fnv1a(hash, c.g);
+            hash = fnv1a(hash, c.b);
+        }
+    }
+    return hash;
+}
+
+void test_render_regression()
+{
+    // If an intended change to an effect breaks this, update the values.
+    TEST_ASSERT_EQUAL_HEX32(0x2e2c30de, renderHash(MODE_CLOUD));
+    TEST_ASSERT_EQUAL_HEX32(0x08cf832a, renderHash(MODE_BICOLOR));
+    TEST_ASSERT_EQUAL_HEX32(0xec0a5660, renderHash(MODE_SATURATION));
+}
+
+void test_next_enabled_mode()
+{
+    TEST_ASSERT_EQUAL_UINT8(1, nextEnabledMode(0, 0x07));
+    TEST_ASSERT_EQUAL_UINT8(2, nextEnabledMode(1, 0x07));
+    TEST_ASSERT_EQUAL_UINT8(0, nextEnabledMode(2, 0x07));
+    TEST_ASSERT_EQUAL_UINT8(2, nextEnabledMode(0, 0x04));
+    TEST_ASSERT_EQUAL_UINT8(0, nextEnabledMode(0, 0x01)); // only mode: stays
+    TEST_ASSERT_EQUAL_UINT8(0, nextEnabledMode(2, 0x05)); // skips disabled mode 1
+    TEST_ASSERT_EQUAL_UINT8(0, nextEnabledMode(1, 0x00)); // empty mask
+}
+
+void test_ease_in_out()
+{
+    TEST_ASSERT_EQUAL_UINT32(0, easeInOutQ16(0));
+    TEST_ASSERT_EQUAL_UINT32(32768, easeInOutQ16(32768));
+    TEST_ASSERT_EQUAL_UINT32(65536, easeInOutQ16(65536));
+    uint32_t previous = 0;
+    for (uint32_t p = 0; p <= 65536; p += 256)
+    {
+        const uint32_t value = easeInOutQ16(p);
+        TEST_ASSERT_GREATER_OR_EQUAL_UINT32(previous, value);
+        previous = value;
+    }
+    TEST_ASSERT_LESS_THAN_UINT32(1000, easeInOutQ16(4096)); // slow start
+}
+
+void test_mode_switches_after_period()
+{
+    Settings s;
+    s.setModesMask(0x07);
+    s.setModePeriod(10);
+    Animation a(LEDS, 1, 0);
+    a.update(9999, s);
+    TEST_ASSERT_EQUAL_UINT8(MODE_CLOUD, a.mode());
+    a.update(10000, s);
+    TEST_ASSERT_EQUAL_UINT8(MODE_BICOLOR, a.mode());
+    a.update(20000, s);
+    TEST_ASSERT_EQUAL_UINT8(MODE_SATURATION, a.mode());
+    a.update(30000, s);
+    TEST_ASSERT_EQUAL_UINT8(MODE_CLOUD, a.mode());
+}
+
+void test_disabled_mode_is_left_at_once()
+{
+    Settings s;
+    s.setModesMask(0x01);
+    s.setModePeriod(3600);
+    Animation a(LEDS, 1, 0);
+    a.update(100, s);
+    TEST_ASSERT_EQUAL_UINT8(MODE_CLOUD, a.mode());
+    s.setModesMask(0x04);
+    a.update(200, s);
+    TEST_ASSERT_EQUAL_UINT8(MODE_SATURATION, a.mode());
+}
+
+void test_shorter_mode_period_applies_at_once()
+{
+    Settings s;
+    s.setModesMask(0x03);
+    s.setModePeriod(3600);
+    Animation a(LEDS, 1, 0);
+    a.update(5000, s);
+    TEST_ASSERT_EQUAL_UINT8(MODE_CLOUD, a.mode());
+    s.setModePeriod(5);
+    a.update(5001, s);
+    TEST_ASSERT_EQUAL_UINT8(MODE_BICOLOR, a.mode());
+}
+
+void test_hue_reaches_target_in_one_period_for_long_periods()
+{
+    // The old drift had a speed limit, so periods above ~40 s were all the same.
+    Settings s;
+    s.setColorPeriod(1800);
+    Animation a(LEDS, 4, 0);
+    const uint16_t start = a.hue();
+
+    a.update(1, s);
+    a.update(900000, s); // half way: about half of the distance
+    const uint16_t middle = a.hue();
+    a.update(1799999, s);
+    const uint16_t nearEnd = a.hue();
+    a.update(1800000, s); // target reached, new transition starts
+    const uint16_t target = a.hue();
+
+    const int16_t total = hueDelta(start, target);
+    TEST_ASSERT_INT_WITHIN(2, total / 2, hueDelta(start, middle));
+    TEST_ASSERT_INT_WITHIN(1, total, hueDelta(start, nearEnd));
+}
+
+void test_hue_moves_smoothly()
+{
+    Settings s;
+    s.setColorPeriod(6);
+    Animation a(LEDS, 9, 0);
+    uint16_t previous = a.hue();
+    for (uint32_t t = 0; t < 60000; t += 20)
+    {
+        a.update(t, s);
+        // At most 768 steps in 6 s: never more than ~8 steps per 20 ms.
+        TEST_ASSERT_INT_WITHIN(8, 0, hueDelta(previous, a.hue()));
+        previous = a.hue();
+    }
+}
+
+void test_hue_handles_millis_wraparound()
+{
+    Settings s;
+    s.setColorPeriod(10);
+    const uint32_t start = 0xFFFFFFFFu - 4000;
+    Animation a(LEDS, 2, start);
+    uint16_t previous = a.hue();
+    for (uint32_t step = 0; step < 1000; step++)
+    {
+        a.update(start + step * 10, s); // crosses 2^32
+        TEST_ASSERT_INT_WITHIN(8, 0, hueDelta(previous, a.hue()));
+        previous = a.hue();
+    }
+}
+
+static bool isHueAtSomeBrightness(const Rgb &c, uint16_t hue)
+{
+    for (int val = 0; val <= 255; val++)
+    {
+        const Rgb e = hsvToRgb(hue, 255, (uint8_t)val);
+        if (e.r == c.r && e.g == c.g && e.b == c.b)
+            return true;
+    }
+    return false;
+}
+
+void test_bicolor_uses_only_two_hues()
+{
+    Settings s;
+    s.setModesMask(1 << MODE_BICOLOR);
+    s.setColorPeriod(1800);
+    Animation a(LEDS, 11, 0);
+    a.update(0, s);
+    Rgb out[LEDS];
+    a.render(out);
+    const uint16_t complement = wrapHue(a.hue() + HUE_STEPS / 2);
+    for (const Rgb &c : out)
+        TEST_ASSERT_TRUE(isHueAtSomeBrightness(c, a.hue()) || isHueAtSomeBrightness(c, complement));
+}
+
+void test_rows_are_exposed_for_prototyping()
+{
+    Animation a(LEDS, 21, 0);
+    Rgb out[LEDS];
+    a.render(out);
+    TEST_ASSERT_EQUAL_UINT8(LEDS, a.ledCount());
+    uint32_t sum = 0;
+    for (uint8_t i = 0; i < LEDS; i++)
+    {
+        TEST_ASSERT_LESS_OR_EQUAL_UINT16(4095, a.coarseRow()[i]);
+        TEST_ASSERT_LESS_OR_EQUAL_UINT16(4095, a.fineRow()[i]);
+        sum += a.coarseRow()[i] + a.fineRow()[i];
+    }
+    TEST_ASSERT_GREATER_THAN_UINT32(0, sum);
+}
+
+int main()
+{
+    UNITY_BEGIN();
+    RUN_TEST(test_render_regression);
+    RUN_TEST(test_next_enabled_mode);
+    RUN_TEST(test_ease_in_out);
+    RUN_TEST(test_mode_switches_after_period);
+    RUN_TEST(test_disabled_mode_is_left_at_once);
+    RUN_TEST(test_shorter_mode_period_applies_at_once);
+    RUN_TEST(test_hue_reaches_target_in_one_period_for_long_periods);
+    RUN_TEST(test_hue_moves_smoothly);
+    RUN_TEST(test_hue_handles_millis_wraparound);
+    RUN_TEST(test_bicolor_uses_only_two_hues);
+    RUN_TEST(test_rows_are_exposed_for_prototyping);
+    return UNITY_END();
+}
