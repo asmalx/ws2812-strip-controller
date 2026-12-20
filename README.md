@@ -8,6 +8,11 @@ the settings page automatically.
 > The folder this project came from was called `esp_32_ws1228_v1`, but the target is an
 > **ESP8266-family** chip (`board = esp8285` in `platformio.ini`), not an ESP32.
 
+![The three effects over 18 seconds, made with the emulator](docs/effects.png)
+
+*The three effects, 6 seconds each: colour clouds, two colours with dark gaps, saturation clouds.
+Each row is one frame of the 99-LED strip; time goes down. Made with `tools/emulator`.*
+
 ## Features
 
 - 3 animated effects, auto-cycled on a configurable period:
@@ -60,6 +65,43 @@ pio device monitor          # serial monitor (74880 baud shows ROM boot messages
 ```
 
 The prebuilt binary ends up in `.pio/build/esp8266/firmware.bin`.
+
+## Emulator
+
+`tools/emulator` shows the effects on your computer. It compiles the firmware's own
+`lib/effects` code and calls it from Python, so the colours are the same as on the strip.
+
+Requirements: Python 3.10 or later with tkinter, and `g++`. No `pip install` is necessary.
+
+```bash
+cd tools/emulator
+python3 -m ledemu                                     # live window
+python3 -m ledemu --modes cloud,bicolor --mode-period 5
+python3 -m ledemu export --seconds 30 --out effect.png  # history as an image
+python3 -m unittest -v                                # emulator tests
+```
+
+The window shows the strip at the bottom and its history above it: one row per frame,
+the newest at the bottom. Use the sliders as on the web page. "Time scale" runs the
+simulation faster, so you can see slow colour changes. Press Space to pause.
+
+### Add a new mode
+
+1. Make a prototype in Python. Add a function to `tools/emulator/ledemu/modes.py`:
+
+   ```python
+   @prototype("my mode")
+   def my_mode(f: Frame) -> list[tuple[int, int, int]]:
+       return [hsv_to_rgb(f.hue + f.coarse[i] // 16, 255, 200) for i in range(f.led_count)]
+   ```
+
+   `f.coarse` and `f.fine` are the firmware noise rows (0–4095 per LED). `f.hue` is the theme
+   hue (0–1535). Select "my mode" in the "Mode" list of the window, or use `--prototype "my mode"`.
+2. When you like it, port it to C++: add a value to `Mode` in `lib/effects/src/animation.h`,
+   add a render function in `animation.cpp` and a `case` in `Animation::render()`.
+3. Add a checkbox in `src/web_page.h` and the name to `MODE_NAMES` in
+   `tools/emulator/ledemu/engine.py`. Set `Settings::ALL_MODES` to the new bit mask.
+4. Add a checksum for the new mode to the regression tests.
 
 ## Tests
 
@@ -168,4 +210,8 @@ src/                    ESP8266-only code
   main.cpp              configuration, setup(), loop(), frame timing
   web_portal.*          Wi-Fi access point, captive portal, HTTP API
   web_page.h            settings page (HTML)
+test/                   unit tests for lib/effects (Unity, run on the host)
+tools/emulator/         Python emulator (ledemu package, C API, tests)
+scripts/coverage.sh     tests + coverage report
+.github/                CI/CD workflows, Dependabot, PR template
 ```
