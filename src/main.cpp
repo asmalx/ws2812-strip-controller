@@ -19,7 +19,7 @@ static const uint16_t HSV_HUE_STEPS = 1536;
 static const uint16_t HSV_HUE_MAX   = 1535;
 
 // ------------------------ AP/UI ------------------------
-// Captive portal AP (from your current AccessPoint files)
+// Captive portal AP
 AccessPoint ap("LED-Config", "12345678");
 
 // ------------------------ RNG / PERLIN / LED ------------------------
