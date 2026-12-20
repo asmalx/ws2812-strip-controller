@@ -1,0 +1,32 @@
+# PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# VS Code (PlatformIO regenerates these with machine-specific paths)
+.vscode/*
+!.vscode/extensions.json
+
+# Coverage / build artifacts
+coverage/
+*.gcda
+*.gcno
+*.gcov
+build/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Local, never-committed overrides (e.g. Wi-Fi credentials)
+secrets.ini
+src/secrets.h
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
