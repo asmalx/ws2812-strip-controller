@@ -18,8 +18,19 @@ static const uint16_t HSV_HUE_STEPS = 1536;
 static const uint16_t HSV_HUE_MAX   = 1535;
 
 // ------------------------ AP/UI ------------------------
-// Captive portal AP
-AccessPoint ap("LED-Config", "12345678");
+// Captive portal AP. Set the real credentials in secrets.ini (git-ignored):
+// copy secrets.ini.example to secrets.ini and edit it.
+#ifndef AP_SSID
+#define AP_SSID "LED-Config"
+#endif
+#ifndef AP_PASS
+#warning "AP_PASS is not set: using the placeholder password. Create secrets.ini."
+#define AP_PASS "change-me-please"
+#endif
+static_assert(sizeof(AP_PASS) - 1 >= 8 && sizeof(AP_PASS) - 1 <= 63,
+              "AP_PASS must be 8..63 characters (WPA2), otherwise softAP() fails");
+
+AccessPoint ap(AP_SSID, AP_PASS);
 
 // ------------------------ RNG / PERLIN / LED ------------------------
 OneDimRandomGenerator* gen  = new LFSR32(21);
