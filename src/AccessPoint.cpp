@@ -218,12 +218,12 @@ void AccessPoint::handleCaptivePortal_()
 
 bool AccessPoint::isCaptivePortalRequest_() const
 {
-    // If Host header is not our AP IP, it’s probably a normal URL typed in a browser.
-    // Captive portal style: redirect everything to our local page.
-    if (!server_.hasHeader("Host"))
-        return true;
-    const String host = server_.header("Host");
-    return host != apIp_.toString();
+    // If the Host header is not our AP IP, the client is trying to reach some
+    // other site: redirect it to our page (captive portal behaviour).
+    // Note: hasHeader("Host") would always be false here because
+    // ESP8266WebServer only stores headers registered via collectHeaders();
+    // the Host header is exposed separately through hostHeader().
+    return server_.hostHeader() != apIp_.toString();
 }
 
 void AccessPoint::handleNotFound_()
