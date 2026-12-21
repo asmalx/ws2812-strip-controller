@@ -198,8 +198,11 @@ class Viewer:
         sim = self.sim
         mode = sim.prototype or self.mode_names[sim.engine.mode]
         state = "paused" if self.paused else "running"
+        live = ""
+        if sim.prototype is None:  # the settings in use now (random variation)
+            live = "  now: " + " ".join(p.show(v) for p, v in zip(mode_params(sim.engine.mode), sim.engine.params()))
         self.status.configure(text=f"t={sim.time_ms / 1000:8.1f}s  frame={sim.frames:7d}  "
-                                   f"mode={mode:<18} hue={sim.engine.hue:4d}  {state}")
+                                   f"mode={mode:<18} hue={sim.engine.hue:4d}  {state}{live}")
 
 
 def run(sim: Simulation) -> None:
