@@ -13,11 +13,10 @@ extern "C"
 
     // Settings with the firmware rules (Settings::set*).
     // params: MAX_MODES * MAX_PARAMS values, mode by mode.
-    static Settings makeSettings(int32_t speed, int32_t colorPeriodSec, int32_t modePeriodSec,
+    static Settings makeSettings(int32_t colorPeriodSec, int32_t modePeriodSec,
                                  int32_t modesMask, const int32_t *params)
     {
         Settings s;
-        s.setSpeed(speed);
         s.setColorPeriod(colorPeriodSec);
         s.setModePeriod(modePeriodSec);
         s.setModesMask(modesMask);
@@ -27,32 +26,32 @@ extern "C"
         return s;
     }
 
-    void anim_update(Animation *a, uint32_t nowMs, int32_t speed, int32_t colorPeriodSec,
+    void anim_update(Animation *a, uint32_t nowMs, int32_t colorPeriodSec,
                      int32_t modePeriodSec, int32_t modesMask, const int32_t *params)
     {
-        a->update(nowMs, makeSettings(speed, colorPeriodSec, modePeriodSec, modesMask, params));
+        a->update(nowMs, makeSettings(colorPeriodSec, modePeriodSec, modesMask, params));
     }
 
     void anim_show(Animation *a, uint8_t mode) { a->show(mode); }
 
-    // Clamp settings. out: speed, colour period, mode period, modes mask, then the params.
-    void settings_clamp(int32_t speed, int32_t colorPeriodSec, int32_t modePeriodSec,
+    // Clamp settings. out: colour period, mode period, modes mask, then the params.
+    void settings_clamp(int32_t colorPeriodSec, int32_t modePeriodSec,
                         int32_t modesMask, const int32_t *params, int32_t *out)
     {
-        const Settings s = makeSettings(speed, colorPeriodSec, modePeriodSec, modesMask, params);
-        out[0] = s.speed;
-        out[1] = s.colorPeriodSec;
-        out[2] = s.modePeriodSec;
-        out[3] = s.modesMask;
+        const Settings s = makeSettings(colorPeriodSec, modePeriodSec, modesMask, params);
+        out[0] = s.colorPeriodSec;
+        out[1] = s.modePeriodSec;
+        out[2] = s.modesMask;
         for (uint8_t m = 0; m < MAX_MODES; m++)
             for (uint8_t i = 0; i < MAX_PARAMS; i++)
-                out[4 + m * MAX_PARAMS + i] = s.params[m][i];
+                out[3 + m * MAX_PARAMS + i] = s.params[m][i];
     }
 
     uint8_t max_modes() { return MAX_MODES; }
     uint8_t max_params() { return MAX_PARAMS; }
 
-    // Setting i of mode m: returns its name (nullptr if none); out: min, max, default, decimals.
+    // Setting i of mode m: returns its name (nullptr if none);
+    // out: min, max, default, decimals, flags.
     const char *mode_param(uint8_t m, uint8_t i, int32_t *out)
     {
         if (m >= MODE_COUNT || i >= MAX_PARAMS || MODES[m].params[i].name == nullptr)
@@ -62,6 +61,7 @@ extern "C"
         out[1] = p.max;
         out[2] = p.standard;
         out[3] = p.decimals;
+        out[4] = p.flags;
         return p.name;
     }
 

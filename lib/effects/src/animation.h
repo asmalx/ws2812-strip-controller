@@ -7,6 +7,9 @@
 
 // Next mode (index in MODES) after 'current' that is enabled in 'mask'. Returns 'current'
 // if it is the only enabled mode, and 0 if the mask is empty.
+// Noise speed of a mode (1/100 rows/s): its PARAM_NOISE_SPEED setting, or the default.
+int16_t noiseSpeed(uint8_t mode, const int16_t *params);
+
 uint8_t nextEnabledMode(uint8_t current, uint16_t mask);
 
 // Smoothstep (3p^2 - 2p^3) in Q16 fixed point: 0..65536 -> 0..65536.

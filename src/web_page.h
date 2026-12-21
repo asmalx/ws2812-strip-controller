@@ -32,12 +32,6 @@ static const char WEB_PAGE[] PROGMEM = R"HTML(
   <div class="small">Changes apply immediately. Settings reset when the power goes off.</div>
 
   <div class="box">
-    <span class="label">Speed (rows per second): <b id="spVal"></b></span>
-    <input id="sp" type="range" min="0" max="1000" value="730">
-    <div class="small">Movement of the noise modes. Left = very slow and smooth, right = fast.</div>
-  </div>
-
-  <div class="box">
     <span class="label">Color change time: <b id="cpVal"></b> s</span>
     <input id="cp" type="range" min="1" max="1800" value="6">
     <div class="small">Time to move to the next random main color</div>
@@ -60,13 +54,14 @@ static const char WEB_PAGE[] PROGMEM = R"HTML(
   </div>
 
 <script>
-// The speed slider is logarithmic: 0..1000 -> speed 1..5000 (0.01..50 rows/s).
-const SPEED_MAX = 5000;
-const sliderToSpeed = pos => Math.round(Math.pow(SPEED_MAX, pos / 1000));
-const speedToSlider = speed => Math.round(1000 * Math.log(speed) / Math.log(SPEED_MAX));
 const show = (v, decimals) => (v / Math.pow(10, decimals)).toFixed(decimals);
 
-let speed = 500; // exact value; the slider position is rounded
+// A "log" setting has a wide range (for example speed 0.01..50): its slider
+// is logarithmic, 0..1000 -> min..max.
+const lo = p => Math.max(1, p.min);
+const toSlider = (p, v) => p.log ? Math.round(1000 * Math.log(Math.max(v, lo(p)) / lo(p)) / Math.log(p.max / lo(p))) : v;
+const fromSlider = (p, pos) => p.log ? Math.round(lo(p) * Math.pow(p.max / lo(p), pos / 1000)) : Number(pos);
+
 let current = 0; // the mode on the strip now
 const boxes = []; // the mode checkboxes
 
@@ -84,7 +79,6 @@ function send(values) {
 }
 
 function showValues() {
-  spVal.textContent = show(speed, 2);
   cpVal.textContent = cp.value;
   mpVal.textContent = mp.value;
 }
@@ -130,11 +124,16 @@ function makeMode(mode, i, checked) {
     label.className = 'small';
     const slider = document.createElement('input');
     slider.type = 'range';
-    slider.min = p.min;
-    slider.max = p.max;
-    slider.value = p.value;
-    const update = () => label.textContent = p.name + ': ' + show(slider.value, p.decimals);
-    slider.oninput = () => { update(); send({ mode: i, ['p' + k]: slider.value }); };
+    slider.min = p.log ? 0 : p.min;
+    slider.max = p.log ? 1000 : p.max;
+    slider.value = toSlider(p, p.value);
+    let value = p.value; // exact value; a log slider position is rounded
+    const update = () => label.textContent = p.name + ': ' + show(value, p.decimals);
+    slider.oninput = () => {
+      value = Math.min(p.max, Math.max(p.min, fromSlider(p, slider.value)));
+      update();
+      send({ mode: i, ['p' + k]: value });
+    };
     update();
     params.append(label, slider);
   });
@@ -150,8 +149,6 @@ async function getState() {
 
 async function load() {
   const s = await getState();
-  speed = s.speed;
-  sp.value = speedToSlider(speed);
   cp.value = s.colorPeriodSec;
   mp.value = s.modePeriodSec;
   showValues();
@@ -168,7 +165,6 @@ async function refresh() {
   setNow(s.mode);
 }
 
-sp.oninput = () => { speed = sliderToSpeed(sp.value); showValues(); send({ sp: speed }); };
 cp.oninput = () => { showValues(); send({ cp: cp.value }); };
 mp.oninput = () => { showValues(); send({ mp: mp.value }); };
 allButton.onclick = () => { boxes.forEach(box => box.checked = true); send({ mask: mask() }); };

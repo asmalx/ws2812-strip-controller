@@ -17,11 +17,6 @@ Settings::Settings()
             params[m][i] = m < MODE_COUNT ? MODES[m].params[i].standard : 0;
 }
 
-void Settings::setSpeed(long value)
-{
-    speed = (uint16_t)clampLong(value, SPEED_MIN, SPEED_MAX);
-}
-
 void Settings::setColorPeriod(long seconds)
 {
     colorPeriodSec = (uint16_t)clampLong(seconds, 1, COLOR_PERIOD_MAX);

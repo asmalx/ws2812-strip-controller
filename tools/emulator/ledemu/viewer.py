@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import math
 import time
 import tkinter as tk
 from tkinter import ttk
@@ -16,15 +15,6 @@ LED_PX = 10   # size of one LED on screen
 GAP_PX = 2    # space between two LEDs
 TICK_MS = 16  # screen refresh (about 60 Hz)
 FIRMWARE = "firmware modes"
-SPEED_MAX = 5000  # the same log scale as the slider on the device page
-
-
-def slider_to_speed(pos: float) -> int:
-    return round(SPEED_MAX ** (pos / 1000))
-
-
-def speed_to_slider(speed: int) -> int:
-    return round(1000 * math.log(speed) / math.log(SPEED_MAX))
 
 
 def _hex(c: tuple[int, int, int]) -> str:
@@ -61,24 +51,20 @@ class Viewer:
         box = ttk.Frame(self.root)
         box.pack(fill="x", padx=8)
         self.vars = {
-            "speed": tk.IntVar(value=speed_to_slider(s.speed)),
             "color_period_sec": tk.IntVar(value=s.color_period_sec),
             "mode_period_sec": tk.IntVar(value=s.mode_period_sec),
             "time_scale": tk.DoubleVar(value=1.0),
         }
         sliders = [
-            ("Speed (rows/s)", "speed", 0, 1000),
             ("Color change time (s)", "color_period_sec", 1, 1800),
             ("Mode time (s)", "mode_period_sec", 1, 3600),
             ("Time scale (x)", "time_scale", 0.1, 50),
         ]
-        self.speed_text = tk.StringVar()
         for row, (label, key, lo, hi) in enumerate(sliders):
             ttk.Label(box, text=label).grid(row=row, column=0, sticky="w")
             ttk.Scale(box, from_=lo, to=hi, variable=self.vars[key], length=320,
                       command=lambda _v: self.apply()).grid(row=row, column=1, sticky="we")
-            value = self.speed_text if key == "speed" else self.vars[key]
-            ttk.Label(box, textvariable=value, width=6).grid(row=row, column=2)
+            ttk.Label(box, textvariable=self.vars[key], width=6).grid(row=row, column=2)
 
         modes = ttk.LabelFrame(box, text="Modes in the cycle")
         modes.grid(row=len(sliders), column=0, columnspan=3, sticky="we", pady=4)
@@ -145,40 +131,37 @@ class Viewer:
         if not params:
             ttk.Label(self.params_box, text=f"{self.mode_names[mode]}: no settings").grid(row=0, column=0)
         for i, p in enumerate(params):
-            var = tk.IntVar(value=self.sim.settings.params[mode][i])
-            text = tk.StringVar()
+            value = self.sim.settings.params[mode][i]
+            var = tk.DoubleVar(value=p.to_slider(value))  # slider position (log scale for "log")
+            text = tk.StringVar(value=p.show(value))
 
             def changed(_value=None, i=i, p=p, var=var, text=text) -> None:
-                value = round(float(var.get()))
-                var.set(value)
+                pos = float(var.get())
+                if round(pos) == p.to_slider(self.sim.settings.params[mode][i]):
+                    return  # keep the exact value if the slider did not move
+                value = max(p.min, min(p.max, p.from_slider(pos)))
                 self.sim.settings.params[mode][i] = value
                 self._shown = copy.deepcopy(self.sim.settings)
-                text.set(f"{value / 10 ** p.decimals:.{p.decimals}f}")
+                text.set(p.show(value))
 
-            changed()
+            lo, hi = p.slider_range()
             ttk.Label(self.params_box, text=f"{self.mode_names[mode]}: {p.name}").grid(row=i, column=0, sticky="w")
-            ttk.Scale(self.params_box, from_=p.min, to=p.max, variable=var, length=320,
+            ttk.Scale(self.params_box, from_=lo, to=hi, variable=var, length=320,
                       command=changed).grid(row=i, column=1, sticky="we")
             ttk.Label(self.params_box, textvariable=text, width=6).grid(row=i, column=2)
 
     def show_settings(self) -> None:
         """Move the controls to the current settings (they can change from the web page)."""
         s = self.sim.settings
-        self.vars["speed"].set(speed_to_slider(s.speed))
         self.vars["color_period_sec"].set(s.color_period_sec)
         self.vars["mode_period_sec"].set(s.mode_period_sec)
         for i, var in enumerate(self.mode_vars):
             var.set(bool(s.modes_mask & (1 << i)))
-        self.speed_text.set(f"{s.speed / 100:.2f}")
         self._shown = copy.deepcopy(s)
         self.show_params()
 
     def apply(self) -> None:
         s = self.sim.settings
-        pos = round(float(self.vars["speed"].get()))
-        if pos != speed_to_slider(s.speed):  # keep the exact value if the slider did not move
-            s.speed = slider_to_speed(pos)
-        self.speed_text.set(f"{s.speed / 100:.2f}")
         s.color_period_sec = int(float(self.vars["color_period_sec"].get()))
         s.mode_period_sec = int(float(self.vars["mode_period_sec"].get()))
         mask = sum(1 << i for i, v in enumerate(self.mode_vars) if v.get())
