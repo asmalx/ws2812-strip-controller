@@ -14,7 +14,7 @@
 
 namespace
 {
-constexpr uint8_t MAX_LIGHTS = 255;
+constexpr uint8_t MAX_LIGHTS = 128; // 9 bytes of RAM each; more than one light per 2 LEDs looks the same
 constexpr uint8_t MIN_LIGHTS = 4;
 constexpr uint32_t ROUND_MS = 90000;
 constexpr uint16_t LONG_AGO = 10000; // ms; since-blink time stops here
