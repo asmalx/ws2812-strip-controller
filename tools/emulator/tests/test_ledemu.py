@@ -81,6 +81,22 @@ class SimulationTest(unittest.TestCase):
                     for pixel in colors:
                         self.assertTrue(all(0 <= c <= 255 for c in pixel))
 
+    def test_prototype_params_work_at_their_limits(self):
+        for name, proto in PROTOTYPES.items():
+            for param, (lo, hi) in getattr(proto, "PARAMS", {}).items():
+                default = getattr(proto, param)
+                with self.subTest(prototype=name, param=param):
+                    self.assertTrue(lo <= default <= hi)
+                    try:
+                        for value in (lo, hi):
+                            setattr(proto, param, type(default)(value))
+                            sim = Simulation(30)
+                            sim.prototype = name
+                            for colors in sim.advance(1500):
+                                self.assertEqual(30, len(colors))
+                    finally:
+                        setattr(proto, param, default)
+
     def test_wrong_prototype_length_is_reported(self):
         PROTOTYPES["_broken"] = lambda f: [(0, 0, 0)]
         try:

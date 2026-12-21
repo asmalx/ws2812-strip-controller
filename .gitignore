@@ -30,3 +30,6 @@ src/secrets.h
 Thumbs.db
 desktop.ini
 *.swp
+
+# Local Claude Code data (agent worktrees)
+.claude/
