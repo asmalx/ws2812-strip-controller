@@ -98,6 +98,7 @@ The firmware file is `.pio/build/esp8266/firmware.bin`.
 |---------|-------|---------|--------------|
 | Color change time | 1–1800 s | 6 s | Time for the main color to move to the next random color. |
 | Mode time | 1–3600 s | 10 s | Time that each checked mode stays on. Then the next checked mode starts. |
+| Random variation | 0–100 % | 0 % | When the cycle starts a mode, its settings get random values near your values. 0 % = your values. 100 % = fully random. The random values always stay in a range that looks good for each setting. **Show** and a moved slider use your values. The card of the mode on the strip shows the values in use now (*now …*). |
 | Modes | one card for each mode | mode 1 | The checkbox puts the mode in the cycle. One mode always stays checked. **Show** starts the mode now. Open the card to change the settings of the mode (see [Effects](#effects)). The mode on the strip has a green *now* mark. |
 
 Each mode has its own settings. For example, each noise mode has its own speed: 0.01–50 rows/s, default 5 rows/s.
@@ -112,8 +113,8 @@ The settings are in RAM only. They go back to the defaults when the power goes o
 |---------|--------|
 | `GET /` | The settings page. |
 | `GET /state` | The settings as JSON (see below). |
-| `GET /set?cp=&mp=&mask=` | Changes the settings that you send: `cp` color change time, `mp` mode time, `mask` modes in the cycle. |
-| `GET /set?mode=N&p0=&p1=&p2=&p3=` | Changes the settings of mode N (0 = first mode). `p0` is its first setting. |
+| `GET /set?cp=&mp=&var=&mask=` | Changes the settings that you send: `cp` color change time, `mp` mode time, `var` random variation (%), `mask` modes in the cycle. |
+| `GET /set?mode=N&p0=&p1=...&p5=` | Changes the settings of mode N (0 = first mode). `p0` is its first setting. |
 | `GET /set?show=N` | Starts mode N now and puts it in the cycle. |
 
 Values outside the range change to the nearest limit. Unknown modes and settings have no effect.
@@ -122,12 +123,13 @@ Values outside the range change to the nearest limit. Unknown modes and settings
 `/state` example (shortened):
 
 ```json
-{"colorPeriodSec":6,"modePeriodSec":10,"modesMask":1,"mode":0,
- "modes":[{"name":"cloud","params":[]},
+{"colorPeriodSec":6,"modePeriodSec":10,"variation":0,"modesMask":1,"mode":0,"live":[500,47,0],
+ "modes":[{"name":"clouds","params":[{"name":"speed (rows/s)","min":1,"max":5000,"decimals":2,"value":500,"log":true}, ...]},
           {"name":"fireworks","params":[{"name":"sparks","min":3,"max":30,"decimals":0,"value":12}, ...]}, ...]}
 ```
 
-`mode` is the mode on the strip now. `"log":true` marks a setting with a wide range: the page shows a logarithmic slider for it.
+`mode` is the mode on the strip now. `live` has the values of its settings in use now (with random variation, they
+are not the same as `value`). `"log":true` marks a setting with a wide range: the page shows a logarithmic slider for it.
 A speed of the noise is in 1/100 rows per second (500 = 5 rows/s).
 A setting value is an integer; `decimals` only changes how the page shows it (value 22 with 1 decimal is 2.2).
 
@@ -287,32 +289,33 @@ Prototypes to try now (not in the firmware yet):
 
    Run `python3 -m ledemu` and select "my effect" in the **Source** list.
 
-2. **Write it in C++.** Add a file to `lib/effects/src/modes/` with a render function:
+2. **Write it in C++.** Add a file to `lib/effects/src/modes/` with a render function and its `Mode`:
 
    ```cpp
    #include "kit.h"
 
-   void renderMyEffect(const Frame &f, Rgb *out)
+   namespace
+   {
+   void render(const Frame &f, Rgb *out)
    {
        for (uint8_t i = 0; i < f.ledCount; i++)
-           out[i] = hsvToRgb(wrapHue(f.hue + f.coarse[i] / 16), 255, f.params[0]);
+           out[i] = hsvToRgb(wrapHue(f.hue + f.coarse[i] / 16), 255, (uint8_t)f.params[0]);
    }
+   } // namespace
+
+   // {name, min, max, default, decimals, flags, random min, random max}
+   extern const Mode MY_EFFECT = {"my effect", render, {{"brightness", 10, 255, 200, 0, 0, 120, 255}}};
    ```
 
-   Then add it to `MODES` at the end of `lib/effects/src/modes.cpp`, with up to 4 settings
-   `{name, min, max, default, decimals, flags}` (`flags` is optional):
+   Then add `MY_EFFECT` at the end of the list in `lib/effects/src/modes.cpp`.
+   The web page, the emulator and the settings get the new mode and its settings from there.
+   You do not change other files. The maximum is 24 modes with up to 6 settings each.
 
-   ```cpp
-   void renderMyEffect(const Frame &f, Rgb *out);
-   ...
-   {"my effect", renderMyEffect, {{"brightness", 10, 255, 200, 0}}},
-   ```
-
-   Flags: `PARAM_LOG` gives a logarithmic slider (for a wide range). `PARAM_NOISE_SPEED` makes the setting
-   the speed of the noise in `f.coarse` and `f.fine` (1/100 rows/s). Without it, the noise moves at 5 rows/s.
-
-   The web page, the emulator and the settings get the new mode and its settings from `MODES`.
-   You do not change other files. The maximum is 16 modes.
+   - **Random min, random max**: the "good" part of the range. The random variation picks values in it,
+     so every value in it must look good (the strip is not dark, not washed out, not too fast).
+     `0, 0` means the full range `min`..`max`.
+   - **Flags**: `PARAM_LOG` gives a logarithmic slider (for a wide range). `PARAM_NOISE_SPEED` makes the setting
+     the speed of the noise in `f.coarse` and `f.fine` (1/100 rows/s). Without it, the noise moves at 5 rows/s.
 
    For an effect with a state, see `modes/fireworks.cpp`: keep the state in static arrays,
    reset it when `f.start` is true, and move it by `f.dtMs`. `modes/kit.h` has integer tools:
@@ -320,7 +323,7 @@ Prototypes to try now (not in the firmware yet):
    Use integer maths only: the ESP8266 has no floating-point unit.
 
 3. **Test it.** Run the tests (see [Tests](#tests)). They run every mode in `MODES` with 1, 10 and 99 LEDs
-   and with its settings at the limits.
+   and with its settings at the limits, and check that the random ranges are inside the limits.
 
 The Python `Frame` and the C++ `Frame` have the same fields:
 
