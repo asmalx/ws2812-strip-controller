@@ -120,8 +120,8 @@ void renderMeteors(const Frame &f, Rgb *out)
             p = {0, 0, 0};
     }
 
-    // Chance of a new meteor in this frame: rate * dt = params[0] / 10 * dtMs / 1000.
-    if (randomRange(*f.rng, 0, 9999) < f.params[0] * f.dtMs)
+    // params[0] is in 1/10 meteors per second = 10 per 100 s.
+    if (eventInFrame(*f.rng, (uint16_t)(f.params[0] * 10), f.dtMs))
         launch(f);
     fadeTrail(f);
     moveMeteors(f, out);
