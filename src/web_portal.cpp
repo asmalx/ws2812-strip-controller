@@ -60,27 +60,42 @@ static void addNumber(String &json, const char *key, long value)
 
 void WebPortal::handleState()
 {
-    // "mode" is the mode on the strip now. "modes" lists every mode with its
-    // settings; the page makes its controls from it. "log": logarithmic slider.
+    // "mode" is the mode on the strip now and "live" the settings it uses now
+    // (random values near the user settings when "variation" > 0).
+    // "modes" lists every mode with its settings; the page makes its controls
+    // from it. "log": logarithmic slider. The JSON goes in parts (one per mode),
+    // so that the ESP needs no big buffer.
     String json;
-    json.reserve(3200);
+    json.reserve(700);
     json += '{';
     addNumber(json, "colorPeriodSec", settings_.colorPeriodSec);
     json += ',';
     addNumber(json, "modePeriodSec", settings_.modePeriodSec);
     json += ',';
-    addNumber(json, "modesMask", settings_.modesMask);
+    addNumber(json, "variation", settings_.variation);
+    json += ',';
+    addNumber(json, "modesMask", (long)settings_.modesMask);
     json += ',';
     addNumber(json, "mode", currentMode_);
-    json += ",\"modes\":[";
+    json += ",\"live\":[";
+    for (uint8_t i = 0; i < MAX_PARAMS && MODES[currentMode_]->params[i].name; i++)
+    {
+        if (i)
+            json += ',';
+        json += liveParams_[i];
+    }
+    json += "],\"modes\":[";
+    server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server_.send(200, "application/json", json);
+
     for (uint8_t m = 0; m < MODE_COUNT; m++)
     {
-        json += m ? ",{\"name\":\"" : "{\"name\":\"";
-        json += MODES[m].name;
+        json = m ? ",{\"name\":\"" : "{\"name\":\"";
+        json += MODES[m]->name;
         json += "\",\"params\":[";
-        for (uint8_t i = 0; i < MAX_PARAMS && MODES[m].params[i].name; i++)
+        for (uint8_t i = 0; i < MAX_PARAMS && MODES[m]->params[i].name; i++)
         {
-            const Param &p = MODES[m].params[i];
+            const Param &p = MODES[m]->params[i];
             json += i ? ",{\"name\":\"" : "{\"name\":\"";
             json += p.name;
             json += "\",";
@@ -96,9 +111,10 @@ void WebPortal::handleState()
             json += '}';
         }
         json += "]}";
+        server_.sendContent(json);
     }
-    json += "]}";
-    server_.send(200, "application/json", json);
+    server_.sendContent("]}");
+    server_.sendContent(""); // end of the chunked answer
 }
 
 void WebPortal::handleSet()
@@ -109,15 +125,20 @@ void WebPortal::handleSet()
         settings_.setModePeriod(server_.arg("mp").toInt());
     if (server_.hasArg("mask"))
         settings_.setModesMask(server_.arg("mask").toInt());
+    if (server_.hasArg("var"))
+        settings_.setVariation(server_.arg("var").toInt());
 
     // Mode settings: mode=N&p0=..&p1=..
     if (server_.hasArg("mode"))
     {
         const long mode = server_.arg("mode").toInt();
-        const char *keys[MAX_PARAMS] = {"p0", "p1", "p2", "p3"};
+        char key[3] = {'p', '0', 0};
         for (uint8_t i = 0; i < MAX_PARAMS; i++)
-            if (mode >= 0 && mode < MODE_COUNT && server_.hasArg(keys[i]))
-                settings_.setParam((uint8_t)mode, i, server_.arg(keys[i]).toInt());
+        {
+            key[1] = (char)('0' + i);
+            if (mode >= 0 && mode < MODE_COUNT && server_.hasArg(key))
+                settings_.setParam((uint8_t)mode, i, server_.arg(key).toInt());
+        }
     }
 
     // show=N: show mode N now. It is also enabled, so that it stays on.

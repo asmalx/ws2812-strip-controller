@@ -148,3 +148,7 @@ void renderCellDivision(const Frame &f, Rgb *out)
         out[i] = hsvToRgb((uint16_t)hue, (uint8_t)(255 - (level * 100 >> 8)), (uint8_t)(8 + (level * 230 >> 8)));
     }
 }
+
+// {name, min, max, default, decimals, flags, random min, random max}
+extern const Mode CELL_DIVISION = {"cell division", renderCellDivision,
+    {{"steps per second", 30, 1500, 300, 0, 0, 150, 800}}};

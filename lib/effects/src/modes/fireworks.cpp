@@ -212,3 +212,8 @@ void renderFireworks(const Frame &f, Rgb *out)
     drawFlashes(f, out);
     moveSparks(f, out);
 }
+
+// {name, min, max, default, decimals, flags, random min, random max}
+extern const Mode FIREWORKS = {"fireworks", renderFireworks,
+    {{"launch gap (s)", 3, 80, 22, 1, 0, 8, 40}, {"sparks", 3, 30, 12, 0, 0, 6, 24},
+      {"spark speed (LED/s)", 10, 80, 38, 0, 0, 20, 60}, {"spark drag", 5, 60, 22, 1, 0, 10, 40}}};

@@ -44,6 +44,14 @@ static const char WEB_PAGE[] PROGMEM = R"HTML(
   </div>
 
   <div class="box">
+    <span class="label">Random variation: <b id="vrVal"></b> %</span>
+    <input id="vr" type="range" min="0" max="100" value="0">
+    <div class="small">When the cycle starts a mode, its settings get random values near yours:
+      0 = your settings, 100 = fully random, but always in a range that looks good.
+      "Show" and moving a slider use your settings.</div>
+  </div>
+
+  <div class="box">
     <div class="label">Modes
       <button id="allButton" type="button">All</button>
       <button id="onlyButton" type="button">Only now</button>
@@ -64,6 +72,7 @@ const fromSlider = (p, pos) => p.log ? Math.round(lo(p) * Math.pow(p.max / lo(p)
 
 let current = 0; // the mode on the strip now
 const boxes = []; // the mode checkboxes
+const labels = []; // labels[mode][k](live): show setting k, and the value in use now
 
 // Collect changes and send them together, at most every 150 ms.
 const pending = {};
@@ -81,13 +90,15 @@ function send(values) {
 function showValues() {
   cpVal.textContent = cp.value;
   mpVal.textContent = mp.value;
+  vrVal.textContent = vr.value;
 }
 
 const mask = () => boxes.reduce((m, box, i) => box.checked ? m | (1 << i) : m, 0);
 
-function setNow(mode) {
+function setNow(mode, live) {
   current = mode;
   document.querySelectorAll('.mode').forEach((card, i) => card.classList.toggle('now', i === mode));
+  labels.forEach((row, i) => row.forEach((update, k) => update(i === mode && live ? live[k] : undefined)));
 }
 
 function makeMode(mode, i, checked) {
@@ -119,6 +130,7 @@ function makeMode(mode, i, checked) {
 
   const params = document.createElement('div');
   params.className = 'params';
+  labels[i] = [];
   mode.params.forEach((p, k) => {
     const label = document.createElement('div');
     label.className = 'small';
@@ -128,7 +140,10 @@ function makeMode(mode, i, checked) {
     slider.max = p.log ? 1000 : p.max;
     slider.value = toSlider(p, p.value);
     let value = p.value; // exact value; a log slider position is rounded
-    const update = () => label.textContent = p.name + ': ' + show(value, p.decimals);
+    // live: the value in use now, if the random variation changed it
+    const update = live => label.textContent = p.name + ': ' + show(value, p.decimals) +
+      (live !== undefined && live != value ? '  \u00B7 now ' + show(live, p.decimals) : '');
+    labels[i][k] = update;
     slider.oninput = () => {
       value = Math.min(p.max, Math.max(p.min, fromSlider(p, slider.value)));
       update();
@@ -151,9 +166,10 @@ async function load() {
   const s = await getState();
   cp.value = s.colorPeriodSec;
   mp.value = s.modePeriodSec;
+  vr.value = s.variation;
   showValues();
   s.modes.forEach((mode, i) => modes.append(makeMode(mode, i, (s.modesMask >> i) & 1)));
-  setNow(s.mode);
+  setNow(s.mode, s.live);
   setInterval(refresh, 2000);
 }
 
@@ -162,11 +178,12 @@ async function refresh() {
   if (Object.keys(pending).length) return; // a change is on its way
   const s = await getState();
   boxes.forEach((box, i) => box.checked = ((s.modesMask >> i) & 1) === 1);
-  setNow(s.mode);
+  setNow(s.mode, s.live);
 }
 
 cp.oninput = () => { showValues(); send({ cp: cp.value }); };
 mp.oninput = () => { showValues(); send({ mp: mp.value }); };
+vr.oninput = () => { showValues(); send({ var: vr.value }); };
 allButton.onclick = () => { boxes.forEach(box => box.checked = true); send({ mask: mask() }); };
 onlyButton.onclick = () => { boxes.forEach((box, i) => box.checked = i === current); send({ mask: mask() }); };
 

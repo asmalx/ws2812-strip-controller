@@ -16,12 +16,19 @@ from ledemu.simulation import Simulation
 from ledemu.web import apply_query, device_page, serve, state_json
 
 # The same checksums as test_render_regression in test/test_animation.
-FIRMWARE_HASHES = [0xE40E31E0, 0x9708DE8E, 0xFF47B8E7]
+# (mode, settings changes {index: value}, checksum), the same as test_render_regression.
+FIRMWARE_HASHES = [
+    (0, {}, 0xE40E31E0),            # clouds
+    (1, {}, 0x9708DE8E),            # bicolor
+    (0, {1: 0, 2: 100}, 0xFF47B8E7),  # clouds as the old "saturation" mode
+]
 
 
-def render_hash(mode: int) -> int:
+def render_hash(mode: int, changes: dict[int, int]) -> int:
     engine = Engine(99, 21, 0)
     settings = Settings(modes_mask=1 << mode, mode_period_sec=3600)
+    for index, value in changes.items():
+        settings.params[mode][index] = value
     h = 2166136261
     for frame in range(500):
         engine.update(frame * 200, settings)
@@ -33,9 +40,9 @@ def render_hash(mode: int) -> int:
 
 class EngineTest(unittest.TestCase):
     def test_matches_firmware_checksums(self):
-        for mode, expected in enumerate(FIRMWARE_HASHES):
-            with self.subTest(mode=mode_names()[mode]):
-                self.assertEqual(hex(expected), hex(render_hash(mode)))
+        for mode, changes, expected in FIRMWARE_HASHES:
+            with self.subTest(mode=mode_names()[mode], changes=changes):
+                self.assertEqual(hex(expected), hex(render_hash(mode, changes)))
 
     def test_rows_and_state(self):
         engine = Engine(50, 3, 0)
@@ -49,7 +56,7 @@ class EngineTest(unittest.TestCase):
         self.assertIn(engine.hue, range(1536))
 
     def test_mode_names_come_from_the_firmware(self):
-        self.assertEqual(["cloud", "bicolor", "saturation"], mode_names()[:3])
+        self.assertEqual(["clouds", "bicolor", "fireworks"], mode_names()[:3])
 
     def test_led_count_is_checked(self):
         with self.assertRaises(ValueError):
@@ -186,7 +193,8 @@ class WebTest(unittest.TestCase):
 
     def test_state_has_the_firmware_keys(self):
         state = json.loads(state_json(Simulation(5)))
-        self.assertEqual({"colorPeriodSec": 6, "modePeriodSec": 10, "modesMask": 1, "mode": 0},
+        self.assertEqual({"colorPeriodSec": 6, "modePeriodSec": 10, "variation": 0, "modesMask": 1, "mode": 0,
+                          "live": [500, 47, 0]},
                          {k: v for k, v in state.items() if k != "modes"})
         self.assertEqual(mode_names(), [m["name"] for m in state["modes"]])
         self.assertEqual({"name": "speed (rows/s)", "min": 1, "max": 5000, "decimals": 2, "value": 500,
@@ -206,13 +214,24 @@ class WebTest(unittest.TestCase):
         self.assertFalse(gap.log)
         self.assertEqual((0, 2000), gap.slider_range())
 
+    def test_variation_changes_the_settings_after_a_cycle_switch(self):
+        sim = Simulation(5)
+        apply_query(sim, "var=100&mask=3&mp=1")
+        self.assertEqual(100, sim.settings.variation)
+        sim.advance(1100)  # the cycle starts bicolor with random settings
+        state = json.loads(state_json(sim))
+        self.assertEqual(1, state["mode"])
+        speed = mode_params(1)[0]
+        self.assertTrue(speed.random_min <= state["live"][0] <= speed.random_max)
+        self.assertNotEqual([500, 100], state["live"])
+
     def test_set_mode_params_and_show(self):
         sim = Simulation(5)
         fireworks = mode_names().index("fireworks")
         apply_query(sim, f"mode={fireworks}&p1=99&p3=6")
-        self.assertEqual([22, 30, 38, 6], sim.settings.params[fireworks])  # 99 -> max 30
+        self.assertEqual([22, 30, 38, 6], sim.settings.params[fireworks][:4])  # 99 -> max 30
         apply_query(sim, "mode=99&p0=1")  # unknown mode: no change
-        self.assertEqual([22, 30, 38, 6], sim.settings.params[fireworks])
+        self.assertEqual([22, 30, 38, 6], sim.settings.params[fireworks][:4])
         apply_query(sim, f"show={fireworks}")
         self.assertEqual(1 | 1 << fireworks, sim.settings.modes_mask)  # checked, so that it stays
         sim.advance(40)

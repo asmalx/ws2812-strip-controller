@@ -56,3 +56,7 @@ void renderPendulumWave(const Frame &f, Rgb *out)
         out[i] = hsvToRgb((uint16_t)hue, 255, (uint8_t)val);
     }
 }
+
+// {name, min, max, default, decimals, flags, random min, random max}
+extern const Mode PENDULUM_WAVE = {"pendulum wave", renderPendulumWave,
+    {{"cycle (s)", 20, 300, 90, 0, 0, 40, 200}, {"first swings", 1, 60, 15, 0, 0, 5, 40}}};

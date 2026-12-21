@@ -10,7 +10,7 @@ static constexpr uint8_t LEDS = 99;
 // Indices in MODES.
 static constexpr uint8_t CLOUD = 0;
 static constexpr uint8_t BICOLOR = 1;
-static constexpr uint8_t SATURATION = 2;
+static constexpr uint8_t FIREWORKS = 2;
 
 static uint32_t fnv1a(uint32_t hash, uint8_t byte)
 {
@@ -18,9 +18,8 @@ static uint32_t fnv1a(uint32_t hash, uint8_t byte)
 }
 
 // Checksum of 500 frames, 200 ms apart, at the default speed (1 row per frame), in one mode.
-static uint32_t renderHash(uint8_t mode)
+static uint32_t renderHash(uint8_t mode, Settings s = Settings())
 {
-    Settings s;
     s.setModesMask(1 << mode);
     s.setModePeriod(3600);
     Animation a(LEDS, 21, 0);
@@ -45,20 +44,24 @@ void test_render_regression()
     // If an intended change to an effect breaks this, update the values.
     TEST_ASSERT_EQUAL_HEX32(0xe40e31e0, renderHash(CLOUD));
     TEST_ASSERT_EQUAL_HEX32(0x9708de8e, renderHash(BICOLOR));
-    TEST_ASSERT_EQUAL_HEX32(0xff47b8e7, renderHash(SATURATION));
+    // The old "saturation" mode: clouds without color spread, with pale areas.
+    Settings saturation;
+    saturation.setParam(CLOUD, 1, 0);
+    saturation.setParam(CLOUD, 2, 100);
+    TEST_ASSERT_EQUAL_HEX32(0xff47b8e7, renderHash(CLOUD, saturation));
 }
 
 void test_mode_table()
 {
-    TEST_ASSERT_EQUAL_STRING("cloud", MODES[CLOUD].name);
-    TEST_ASSERT_EQUAL_STRING("bicolor", MODES[BICOLOR].name);
-    TEST_ASSERT_EQUAL_STRING("saturation", MODES[SATURATION].name);
+    TEST_ASSERT_EQUAL_STRING("clouds", MODES[CLOUD]->name);
+    TEST_ASSERT_EQUAL_STRING("bicolor", MODES[BICOLOR]->name);
+    TEST_ASSERT_EQUAL_STRING("fireworks", MODES[FIREWORKS]->name);
     for (uint8_t i = 0; i < MODE_COUNT; i++)
     {
-        TEST_ASSERT_NOT_NULL(MODES[i].render);
-        TEST_ASSERT_GREATER_THAN(0, strlen(MODES[i].name));
+        TEST_ASSERT_NOT_NULL(MODES[i]->render);
+        TEST_ASSERT_GREATER_THAN(0, strlen(MODES[i]->name));
         for (uint8_t j = 0; j < i; j++)
-            TEST_ASSERT_TRUE_MESSAGE(strcmp(MODES[i].name, MODES[j].name) != 0, "mode names must be unique");
+            TEST_ASSERT_TRUE_MESSAGE(strcmp(MODES[i]->name, MODES[j]->name) != 0, "mode names must be unique");
     }
 }
 
@@ -86,7 +89,7 @@ void test_every_mode_writes_only_led_count_colors()
                     a.render(out);
                 }
                 TEST_ASSERT_EQUAL_UINT8(mode, a.mode());
-                TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&canary, &out[n], sizeof(Rgb), MODES[mode].name);
+                TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&canary, &out[n], sizeof(Rgb), MODES[mode]->name);
             }
 }
 
@@ -127,7 +130,7 @@ void test_mode_switches_after_period()
     a.update(10000, s);
     TEST_ASSERT_EQUAL_UINT8(BICOLOR, a.mode());
     a.update(20000, s);
-    TEST_ASSERT_EQUAL_UINT8(SATURATION, a.mode());
+    TEST_ASSERT_EQUAL_UINT8(FIREWORKS, a.mode());
     a.update(30000, s);
     TEST_ASSERT_EQUAL_UINT8(CLOUD, a.mode());
 }
@@ -142,7 +145,7 @@ void test_disabled_mode_is_left_at_once()
     TEST_ASSERT_EQUAL_UINT8(CLOUD, a.mode());
     s.setModesMask(0x04);
     a.update(200, s);
-    TEST_ASSERT_EQUAL_UINT8(SATURATION, a.mode());
+    TEST_ASSERT_EQUAL_UINT8(FIREWORKS, a.mode());
 }
 
 void test_shorter_mode_period_applies_at_once()
@@ -307,6 +310,75 @@ void test_noise_speed_comes_from_the_mode()
     TEST_ASSERT_FALSE(memcmp(a, b, sizeof(a)) == 0);
 }
 
+// Mode settings with random variation: the cycle starts every mode in turn.
+static void cycleAll(uint8_t variation, void (*check)(uint8_t mode, const int16_t *params, const Settings &s))
+{
+    Settings s;
+    s.setModesMask((1L << MODE_COUNT) - 1);
+    s.setModePeriod(1);
+    s.setVariation(variation);
+    Animation a(LEDS, 3, 0);
+    for (uint32_t t = 1000; t <= 3 * MODE_COUNT * 1000UL; t += 1000)
+    {
+        a.update(t, s);
+        check(a.mode(), a.params(), s);
+    }
+}
+
+void test_no_variation_keeps_the_user_settings()
+{
+    cycleAll(0, [](uint8_t mode, const int16_t *params, const Settings &s) {
+        TEST_ASSERT_EQUAL_INT16_ARRAY(s.params[mode], params, MAX_PARAMS);
+    });
+}
+
+void test_full_variation_stays_in_the_random_range()
+{
+    static uint16_t changed;
+    changed = 0;
+    cycleAll(100, [](uint8_t mode, const int16_t *params, const Settings &s) {
+        for (uint8_t i = 0; i < MAX_PARAMS && MODES[mode]->params[i].name; i++)
+        {
+            const Param &p = MODES[mode]->params[i];
+            const bool whole = p.randomMin == 0 && p.randomMax == 0;
+            TEST_ASSERT_TRUE_MESSAGE(params[i] >= (whole ? p.min : p.randomMin), MODES[mode]->name);
+            TEST_ASSERT_TRUE_MESSAGE(params[i] <= (whole ? p.max : p.randomMax), MODES[mode]->name);
+            if (params[i] != s.params[mode][i])
+                changed++;
+        }
+    });
+    TEST_ASSERT_GREATER_THAN(20, changed);
+}
+
+void test_vary_param_moves_part_of_the_way()
+{
+    const Param p = {"x", 0, 1000, 500, 0, 0, 100, 200};
+    Lfsr32 rng(9);
+    for (int k = 0; k < 50; k++)
+    {
+        const int16_t v = varyParam(p, 500, 50, rng); // half way from 500 to 100..200
+        TEST_ASSERT_TRUE(v >= 300 && v <= 350);
+    }
+    TEST_ASSERT_EQUAL_INT16(500, varyParam(p, 500, 0, rng));
+}
+
+void test_show_and_slider_use_the_user_settings()
+{
+    Settings s;
+    s.setModesMask(0x03);
+    s.setModePeriod(1);
+    s.setVariation(100);
+    Animation a(LEDS, 3, 0);
+    a.update(1000, s); // the cycle starts bicolor with random settings
+    TEST_ASSERT_EQUAL_UINT8(BICOLOR, a.mode());
+    s.setParam(BICOLOR, 1, 1234); // the user moves one slider
+    a.update(1100, s);
+    TEST_ASSERT_EQUAL_INT16(1234, a.params()[1]);
+    a.show(CLOUD); // "Show": the user settings, no variation
+    a.update(1200, s);
+    TEST_ASSERT_EQUAL_INT16_ARRAY(s.params[CLOUD], a.params(), MAX_PARAMS);
+}
+
 void test_show_starts_a_mode_at_once()
 {
     Settings s;
@@ -356,6 +428,10 @@ int main()
     RUN_TEST(test_noise_position_depends_on_time_only);
     RUN_TEST(test_long_stop_does_not_jump);
     RUN_TEST(test_noise_speed_comes_from_the_mode);
+    RUN_TEST(test_no_variation_keeps_the_user_settings);
+    RUN_TEST(test_full_variation_stays_in_the_random_range);
+    RUN_TEST(test_vary_param_moves_part_of_the_way);
+    RUN_TEST(test_show_and_slider_use_the_user_settings);
     RUN_TEST(test_show_starts_a_mode_at_once);
     RUN_TEST(test_render_clears_the_strip_first);
     return UNITY_END();

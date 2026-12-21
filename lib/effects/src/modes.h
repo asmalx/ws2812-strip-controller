@@ -3,12 +3,17 @@
 #include "color.h"
 #include "noise.h"
 
-constexpr uint8_t MAX_MODES = 16; // Settings::modesMask has 16 bits
-constexpr uint8_t MAX_PARAMS = 4; // settings of one mode
+constexpr uint8_t MAX_MODES = 24; // Settings::modesMask has 32 bits; the web page uses up to 24
+constexpr uint8_t MAX_PARAMS = 6; // settings of one mode
 
 // A setting of one mode, shown as a slider on the web page.
 // The value is an integer; 'decimals' only changes how it is shown
 // (decimals = 1: value 25 shows as 2.5).
+//
+// randomMin..randomMax is the "good" part of min..max: every value in it looks
+// good (the strip is not dark, not washed out, not too fast...). The random
+// variation (Settings::variation) picks values in it when the cycle starts a mode.
+// 0, 0 means min..max.
 struct Param
 {
     const char *name; // nullptr = no more settings
@@ -17,6 +22,8 @@ struct Param
     int16_t standard; // default value
     uint8_t decimals;
     uint8_t flags;    // PARAM_LOG, PARAM_NOISE_SPEED
+    int16_t randomMin;
+    int16_t randomMax;
 };
 
 // Param::flags
@@ -41,6 +48,8 @@ struct Frame
 };
 
 // A mode writes frame.ledCount colours to 'out'. 'out' is black at the start.
+// Each mode file in modes/ defines one Mode, for example:
+//   extern const Mode FIREWORKS = {"fireworks", renderFireworks, {{"sparks", 3, 30, 12, 0, 0, 6, 24}}};
 struct Mode
 {
     const char *name; // short name, shown on the web page and in the emulator
@@ -49,5 +58,5 @@ struct Mode
 };
 
 // All modes, in the order of the web page. To add a mode, see modes.cpp.
-extern const Mode MODES[];
+extern const Mode *const MODES[];
 extern const uint8_t MODE_COUNT;
