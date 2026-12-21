@@ -6,7 +6,7 @@ import argparse
 
 from .engine import mode_names
 from .modes import PROTOTYPES
-from .png import write_png
+from .apng import MAX_FPS, strip_image, write_apng
 from .simulation import Simulation
 
 
@@ -22,11 +22,21 @@ def _parse(names: list[str]) -> argparse.Namespace:
     p.add_argument("--prototype", choices=sorted(PROTOTYPES), help="use a Python prototype mode")
     sub = p.add_subparsers(dest="command")
     sub.add_parser("view", help="open the live window (default)")
-    e = sub.add_parser("export", help="save the history as a PNG image (time goes down)")
-    e.add_argument("--seconds", type=float, default=20, help="simulated time")
+    e = sub.add_parser("export", help="save an animation of the strip (animated PNG)")
+    e.add_argument("--seconds", type=float, default=10, help="length of the animation")
     e.add_argument("--out", default="effect.png", help="output file")
-    e.add_argument("--scale", type=int, default=4, help="pixels per LED")
+    e.add_argument("--led-px", type=int, default=8, help="LED size in pixels")
     return p.parse_args()
+
+
+def export(sim: Simulation, seconds: float, out: str, led_px: int) -> int:
+    """Save the strip as an animated PNG that plays in real time. Returns the frame count."""
+    fps = sim.settings.frame_rate_hz
+    every = -(-fps // MAX_FPS)  # keep every n-th frame, so that the file plays at <= MAX_FPS
+    frames = sim.advance(seconds * 1000)[::every]
+    write_apng(out, [strip_image(colors, led_px) for colors in frames],
+               delay_ms=round(1000 * every / fps))
+    return len(frames)
 
 
 def main() -> None:
@@ -44,9 +54,8 @@ def main() -> None:
     sim.prototype = args.prototype
 
     if args.command == "export":
-        rows = sim.advance(args.seconds * 1000)
-        write_png(args.out, rows, scale_x=args.scale, scale_y=1)
-        print(f"{len(rows)} frames -> {args.out}")
+        count = export(sim, args.seconds, args.out, args.led_px)
+        print(f"{count} frames -> {args.out}")
     else:
         from .viewer import run  # tkinter only when needed
         run(sim)

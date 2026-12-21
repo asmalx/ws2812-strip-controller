@@ -1,4 +1,4 @@
-"""Live window: the strip at the bottom, its history (one row per frame) above."""
+"""Live window: the strip, as it looks on the wall."""
 
 from __future__ import annotations
 
@@ -10,9 +10,9 @@ from .engine import mode_names
 from .modes import PROTOTYPES
 from .simulation import Simulation
 
-LED_PX = 8          # width of one LED on screen
-HISTORY_ROWS = 300  # frames kept in the history view
-TICK_MS = 16        # screen refresh (about 60 Hz)
+LED_PX = 10   # size of one LED on screen
+GAP_PX = 2    # space between two LEDs
+TICK_MS = 16  # screen refresh (about 60 Hz)
 FIRMWARE = "firmware modes"
 
 
@@ -24,21 +24,18 @@ class Viewer:
     def __init__(self, root: tk.Tk, sim: Simulation):
         self.root, self.sim = root, sim
         self.mode_names = mode_names()
-        self.width = sim.engine.led_count * LED_PX
         self.paused = False
         self._last_tick = time.monotonic()
         root.title("WS2812 effect emulator")
 
-        self.history = tk.PhotoImage(width=self.width, height=HISTORY_ROWS)
-        self.history.put("#000000", to=(0, 0, self.width, HISTORY_ROWS))
-        canvas = tk.Canvas(root, width=self.width, height=HISTORY_ROWS + 30,
-                           bg="black", highlightthickness=0)
-        canvas.create_image(0, 0, image=self.history, anchor="nw")
-        self.leds = [canvas.create_rectangle(i * LED_PX, HISTORY_ROWS + 6, (i + 1) * LED_PX - 1,
-                                             HISTORY_ROWS + 26, fill="black", width=0)
+        cell = LED_PX + GAP_PX
+        self.canvas = tk.Canvas(root, width=sim.engine.led_count * cell + GAP_PX,
+                                height=cell + GAP_PX, bg="#101010", highlightthickness=0)
+        self.leds = [self.canvas.create_oval(GAP_PX + i * cell, GAP_PX,
+                                             GAP_PX + i * cell + LED_PX, GAP_PX + LED_PX,
+                                             fill="black", width=0)
                      for i in range(sim.engine.led_count)]
-        canvas.pack(padx=8, pady=8)
-        self.canvas = canvas
+        self.canvas.pack(padx=8, pady=8)
 
         self._build_controls()
         self.status = ttk.Label(root, font=("TkFixedFont", 10))
@@ -104,22 +101,12 @@ class Viewer:
         dt_ms = (now - self._last_tick) * 1000.0
         self._last_tick = now
         if not self.paused:
-            scale = float(self.vars["time_scale"].get())
-            frames = self.sim.advance(dt_ms * scale)
-            for colors in frames[-HISTORY_ROWS:]:
-                self.push_history(colors)
-            if frames:
+            frames = self.sim.advance(dt_ms * float(self.vars["time_scale"].get()))
+            if frames:  # show only the newest frame; older ones were too fast for the screen
                 for item, c in zip(self.leds, frames[-1]):
                     self.canvas.itemconfigure(item, fill=_hex(c))
         self.update_status()
         self.root.after(TICK_MS, self.tick)
-
-    def push_history(self, colors: list[tuple[int, int, int]]) -> None:
-        # Move the history up one row, then draw the new frame at the bottom.
-        self.history.tk.call(self.history, "copy", self.history,
-                             "-from", 0, 1, self.width, HISTORY_ROWS, "-to", 0, 0)
-        row = "{" + " ".join(_hex(c) for c in colors for _ in range(LED_PX)) + "}"
-        self.history.put(row, to=(0, HISTORY_ROWS - 1))
 
     def update_status(self) -> None:
         sim = self.sim
