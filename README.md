@@ -6,10 +6,9 @@ Firmware for an **ESP8266 / ESP8285** board. It drives a **WS2812(B)** LED strip
 smooth color effects that use Perlin noise. You change the settings from your phone: the board
 starts its own Wi-Fi network, and the settings page opens when you connect.
 
-![The three effects over 18 seconds, made with the emulator](docs/effects.png)
+![The cloud effect on a 99-LED strip](docs/mode-cloud.png)
 
-*The three effects, 6 seconds each. Each row is one frame of the 99-LED strip. Time goes down.
-The image comes from the emulator in `tools/emulator`.*
+*The `cloud` effect on 99 LEDs, made with the [emulator](#emulator). See all effects in [Effects](#effects).*
 
 ## Contents
 
@@ -118,11 +117,21 @@ The settings are in RAM only. They go back to the defaults when the power goes o
 
 All effects use one main color. This color moves slowly to a new random color (see *Color change time*).
 
-| # | Name | What you see |
-|---|------|--------------|
-| 1 | `cloud` | Bright, fully saturated colors near the main color (about ±47°). They move along the strip. |
-| 2 | `bicolor` | The main color and its opposite color. Dark gaps separate them. |
-| 3 | `saturation` | The main color only. Some areas are pale or almost white. |
+**1. `cloud`**: Bright, fully saturated colors near the main color (about ±47°). They move along the strip.
+
+![The cloud effect](docs/mode-cloud.png)
+
+**2. `bicolor`**: The main color and its opposite color. Dark gaps separate them.
+
+![The bicolor effect](docs/mode-bicolor.png)
+
+**3. `saturation`**: The main color only. Some areas are pale or almost white.
+
+![The saturation effect](docs/mode-saturation.png)
+
+The previews use speed 20 and color change time 4 s, so that the changes are easy to see.
+To make them again, run this command in `tools/emulator` for each mode:
+`python3 -m ledemu --modes cloud --fps 20 --color-period 4 export --seconds 8 --out ../../docs/mode-cloud.png`.
 
 ## Emulator
 
@@ -135,12 +144,11 @@ You need Python 3.10 or later with tkinter, and `g++`. You do not need `pip inst
 cd tools/emulator
 python3 -m ledemu                                       # open the live window
 python3 -m ledemu --modes cloud,bicolor --mode-period 5 # start with other settings
-python3 -m ledemu export --seconds 30 --out effect.png  # save the frames as an image
+python3 -m ledemu export --seconds 10 --out effect.png  # save an animation (animated PNG)
 python3 -m ledemu --help                                # all options
 ```
 
-The window shows the strip at the bottom. Above the strip, each row is one earlier frame.
-The controls are the same as on the settings page, plus:
+The window shows the strip as it looks in real life. The controls are the same as on the settings page, plus:
 
 - **Time scale**: runs the simulation faster, so you can see slow color changes.
 - **Mode**: selects the firmware effects or a Python prototype effect.
