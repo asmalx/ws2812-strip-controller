@@ -73,14 +73,30 @@ void PerlinNoise::row(uint16_t *out) const
 {
     const int32_t v = (int32_t)((yQ8_ << 4) / cellSize_); // Q8 rows -> Q12 cells
     const int32_t fadeV = fade(v);
+    // u = x * ONE / cellSize, made by steps without a division per LED
+    // (the ESP8266 has no hardware divider): quotient + remainder, exact.
+    const int32_t uStep = ONE / cellSize_;
+    const uint16_t remStep = ONE % cellSize_;
     uint8_t x = 0, cell = 0;
+    uint16_t rem = 0;
+    int32_t u = 0;
     for (uint8_t i = 0; i < width_; i++)
     {
-        out[i] = valueAt(((int32_t)x << 12) / cellSize_, v, fadeV, cell);
+        out[i] = valueAt(u, v, fadeV, cell);
         if (++x == cellSize_)
         {
             x = 0;
             cell++;
+            u = 0;
+            rem = 0;
+            continue;
+        }
+        u += uStep;
+        rem += remStep;
+        if (rem >= cellSize_)
+        {
+            rem -= cellSize_;
+            u++;
         }
     }
 }
