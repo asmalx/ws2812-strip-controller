@@ -185,7 +185,7 @@ static inline uint32_t yPeriodMicros(LedSettings s) {
 }
 
 // ------------------------ MODE AUTO SWITCH (period in seconds) ------------------------
-static uint32_t nextModeSwitchMs = 0;
+static uint32_t lastModeSwitchMs = 0;
 
 // ------------------------ SETUP / LOOP ------------------------
 void setup()
@@ -197,7 +197,7 @@ void setup()
     lastHueUpdateMs = nowMs();
 
     nextYMicros = micros();
-    nextModeSwitchMs = nowMs() + 1000; // start after 1s
+    lastModeSwitchMs = nowMs();
 }
 
 void loop()
@@ -210,11 +210,15 @@ void loop()
     // Hue drift uses UI "color period seconds"
     updateHueCenter(tNow, s.colorPeriodSec);
 
-    // Auto mode switching uses UI "mode period seconds" and enabled mask
-    const uint32_t modePeriodMs = (uint32_t)s.modePeriodSec * 1000UL;
-    if ((int32_t)(tNow - nextModeSwitchMs) >= 0) {
+    // Auto mode switching uses UI "mode period seconds" and enabled mask.
+    // Measured from the last switch (not a precomputed deadline) so a shorter
+    // period applies immediately; a mode unticked in the UI is left at once.
+    uint32_t modePeriodMs = (uint32_t)s.modePeriodSec * 1000UL;
+    if (modePeriodMs == 0) modePeriodMs = 1000UL;
+    const bool currentDisabled = (s.modesMask & (1u << renderMode)) == 0;
+    if (currentDisabled || (tNow - lastModeSwitchMs) >= modePeriodMs) {
         renderMode = nextEnabledMode(renderMode, s.modesMask);
-        nextModeSwitchMs = tNow + (modePeriodMs ? modePeriodMs : 1000UL);
+        lastModeSwitchMs = tNow;
     }
 
     // Perlin Y motion at yHz
