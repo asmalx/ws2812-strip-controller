@@ -58,6 +58,25 @@ void test_full_saturation_keeps_one_channel_at_value()
     }
 }
 
+void test_matches_the_formula_with_divisions()
+{
+    // hsvToRgb() replaces "/ 255" by shifts. Compare with the plain formula for
+    // every sat, val and position in the sector. Sector 0 gives (val, t, p),
+    // sector 3 gives (p, q, val), so all three channels are checked.
+    for (uint16_t sat = 1; sat < 256; sat++)
+        for (uint16_t val = 0; val < 256; val++)
+            for (uint16_t frac = 0; frac < 256; frac++)
+            {
+                const uint8_t p = (uint8_t)(val * (255 - sat) / 255);
+                const uint8_t q = (uint8_t)(val * (255 - sat * frac / 255) / 255);
+                const uint8_t t = (uint8_t)(val * (255 - sat * (255 - frac) / 255) / 255);
+                const Rgb a = hsvToRgb(frac, (uint8_t)sat, (uint8_t)val);
+                const Rgb b = hsvToRgb((uint16_t)(768 + frac), (uint8_t)sat, (uint8_t)val);
+                if (a.g != t || a.b != p || b.r != p || b.g != q)
+                    TEST_FAIL_MESSAGE("hsvToRgb differs from the formula with divisions");
+            }
+}
+
 void test_wrap_hue()
 {
     TEST_ASSERT_EQUAL_UINT16(0, wrapHue(0));
@@ -85,6 +104,7 @@ int main()
     RUN_TEST(test_zero_value_is_black);
     RUN_TEST(test_hue_wheel_is_continuous);
     RUN_TEST(test_full_saturation_keeps_one_channel_at_value);
+    RUN_TEST(test_matches_the_formula_with_divisions);
     RUN_TEST(test_wrap_hue);
     RUN_TEST(test_hue_delta_takes_shorter_way);
     return UNITY_END();

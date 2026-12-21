@@ -1,5 +1,15 @@
 #include "color.h"
 
+namespace
+{
+// x / 255 for 0 <= x <= 255 * 255, without a division (the ESP8266 has no
+// hardware divider, and the compiler cannot replace "/ 255" by a multiply there).
+inline uint32_t div255(uint32_t x)
+{
+    return (x + 1 + (x >> 8)) >> 8;
+}
+} // namespace
+
 Rgb hsvToRgb(uint16_t hue, uint8_t sat, uint8_t val)
 {
     if (sat == 0)
@@ -9,9 +19,9 @@ Rgb hsvToRgb(uint16_t hue, uint8_t sat, uint8_t val)
     const uint8_t frac = (uint8_t)(hue & 0xFF); // position inside the sector
 
     // All results fit in 0..255.
-    const uint8_t p = (uint8_t)(val * (255 - sat) / 255);                     // lowest channel
-    const uint8_t q = (uint8_t)(val * (255 - sat * frac / 255) / 255);         // falling channel
-    const uint8_t t = (uint8_t)(val * (255 - sat * (255 - frac) / 255) / 255); // rising channel
+    const uint8_t p = (uint8_t)div255(val * (255 - sat));                        // lowest channel
+    const uint8_t q = (uint8_t)div255(val * (255 - div255(sat * frac)));         // falling channel
+    const uint8_t t = (uint8_t)div255(val * (255 - div255(sat * (255 - frac)))); // rising channel
 
     switch (sector)
     {
@@ -27,6 +37,8 @@ Rgb hsvToRgb(uint16_t hue, uint8_t sat, uint8_t val)
 
 uint16_t wrapHue(int32_t hue)
 {
+    if (hue >= 0 && hue < HUE_STEPS)
+        return (uint16_t)hue; // the common case: no division
     hue %= HUE_STEPS;
     if (hue < 0)
         hue += HUE_STEPS;
