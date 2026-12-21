@@ -21,6 +21,7 @@ class Simulation:
         self.time_us = 0  # integer microseconds, like micros() in the firmware
         self.frames = 0
         self._next_frame_us = 0
+        self.show_request: int | None = None  # mode to start at the next frame ("show" button)
 
     @property
     def time_ms(self) -> float:
@@ -40,6 +41,9 @@ class Simulation:
     def step(self) -> list[Pixel]:
         """Render one frame at the current time."""
         now = self.time_us // 1000
+        if self.show_request is not None:  # like main.cpp: show first, then update
+            self.engine.show(self.show_request)
+            self.show_request = None
         self.engine.update(now, self.settings)
         colors = self.engine.render()
         self.frames += 1

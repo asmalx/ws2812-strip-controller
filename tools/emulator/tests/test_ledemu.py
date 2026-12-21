@@ -181,12 +181,30 @@ class WebTest(unittest.TestCase):
     def test_serves_the_device_page(self):
         page = device_page()
         self.assertIn(b"<title>LED Config</title>", page)
-        self.assertIn(b"/set?sp=", page)
+        self.assertIn(b"fetch('/set?", page)
+        self.assertIn(b"show=", page)
 
     def test_state_has_the_firmware_keys(self):
         state = json.loads(state_json(Simulation(5)))
-        self.assertEqual({"speed": 500, "colorPeriodSec": 6, "modePeriodSec": 10, "modesMask": 1,
-                          "modes": mode_names()}, state)
+        self.assertEqual({"speed": 500, "colorPeriodSec": 6, "modePeriodSec": 10, "modesMask": 1, "mode": 0},
+                         {k: v for k, v in state.items() if k != "modes"})
+        self.assertEqual(mode_names(), [m["name"] for m in state["modes"]])
+        self.assertEqual([], state["modes"][0]["params"])  # cloud has no settings
+        fireworks = state["modes"][mode_names().index("fireworks")]
+        self.assertEqual({"name": "sparks", "min": 3, "max": 30, "decimals": 0, "value": 12},
+                         fireworks["params"][1])
+
+    def test_set_mode_params_and_show(self):
+        sim = Simulation(5)
+        fireworks = mode_names().index("fireworks")
+        apply_query(sim, f"mode={fireworks}&p1=99&p3=6")
+        self.assertEqual([22, 30, 38, 6], sim.settings.params[fireworks])  # 99 -> max 30
+        apply_query(sim, "mode=99&p0=1")  # unknown mode: no change
+        self.assertEqual([22, 30, 38, 6], sim.settings.params[fireworks])
+        apply_query(sim, f"show={fireworks}")
+        self.assertEqual(1 | 1 << fireworks, sim.settings.modes_mask)  # checked, so that it stays
+        sim.advance(40)
+        self.assertEqual(fireworks, sim.engine.mode)
 
     def test_set_uses_the_firmware_limits(self):
         sim = Simulation(5)
