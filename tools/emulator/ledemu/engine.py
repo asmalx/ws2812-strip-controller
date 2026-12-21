@@ -13,10 +13,6 @@ EFFECTS_SRC = ROOT / "lib" / "effects" / "src"
 CAPI = Path(__file__).resolve().parents[1] / "capi.cpp"
 BUILD_DIR = ROOT / "build" / "emulator"
 
-# Same order as the Mode enum in animation.h.
-MODE_NAMES = ["cloud", "bicolor", "saturation"]
-
-
 @dataclass
 class Settings:
     """The same settings as the web page. Values are clamped by the engine."""
@@ -65,6 +61,8 @@ def _load() -> ctypes.CDLL:
         "anim_free": ([p], None),
         "anim_update": ([p, u32, u8, u16, u16, u8], None),
         "anim_render": ([p, u8p], None),
+        "mode_count": ([], u8),
+        "mode_name": ([u8], ctypes.c_char_p),
         "anim_mode": ([p], u8),
         "anim_hue": ([p], u16),
         "anim_rows": ([p, u16p, u16p], None),
@@ -84,6 +82,11 @@ def dll() -> ctypes.CDLL:
     if _dll is None:
         _dll = _load()
     return _dll
+
+
+def mode_names() -> list[str]:
+    """Names of the firmware modes (MODES in modes.cpp), in mask bit order."""
+    return [dll().mode_name(i).decode() for i in range(dll().mode_count())]
 
 
 def hsv_to_rgb(hue: int, sat: int, val: int) -> tuple[int, int, int]:

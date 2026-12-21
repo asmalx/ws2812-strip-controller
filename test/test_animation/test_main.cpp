@@ -1,10 +1,16 @@
 #include <unity.h>
+#include <string.h>
 #include "animation.h"
 
 void setUp() {}
 void tearDown() {}
 
 static constexpr uint8_t LEDS = 99;
+
+// Indices in MODES.
+static constexpr uint8_t CLOUD = 0;
+static constexpr uint8_t BICOLOR = 1;
+static constexpr uint8_t SATURATION = 2;
 
 static uint32_t fnv1a(uint32_t hash, uint8_t byte)
 {
@@ -37,9 +43,45 @@ static uint32_t renderHash(uint8_t mode)
 void test_render_regression()
 {
     // If an intended change to an effect breaks this, update the values.
-    TEST_ASSERT_EQUAL_HEX32(0x2e2c30de, renderHash(MODE_CLOUD));
-    TEST_ASSERT_EQUAL_HEX32(0x08cf832a, renderHash(MODE_BICOLOR));
-    TEST_ASSERT_EQUAL_HEX32(0xec0a5660, renderHash(MODE_SATURATION));
+    TEST_ASSERT_EQUAL_HEX32(0x2e2c30de, renderHash(CLOUD));
+    TEST_ASSERT_EQUAL_HEX32(0x08cf832a, renderHash(BICOLOR));
+    TEST_ASSERT_EQUAL_HEX32(0xec0a5660, renderHash(SATURATION));
+}
+
+void test_mode_table()
+{
+    TEST_ASSERT_EQUAL_STRING("cloud", MODES[CLOUD].name);
+    TEST_ASSERT_EQUAL_STRING("bicolor", MODES[BICOLOR].name);
+    TEST_ASSERT_EQUAL_STRING("saturation", MODES[SATURATION].name);
+    for (uint8_t i = 0; i < MODE_COUNT; i++)
+    {
+        TEST_ASSERT_NOT_NULL(MODES[i].render);
+        TEST_ASSERT_GREATER_THAN(0, strlen(MODES[i].name));
+        for (uint8_t j = 0; j < i; j++)
+            TEST_ASSERT_TRUE_MESSAGE(strcmp(MODES[i].name, MODES[j].name) != 0, "mode names must be unique");
+    }
+}
+
+// Runs for every mode, also for new ones: a mode must write exactly ledCount colours.
+void test_every_mode_writes_only_led_count_colors()
+{
+    const Rgb canary = {1, 2, 3};
+    Settings s;
+    s.setModePeriod(3600);
+    for (uint8_t mode = 0; mode < MODE_COUNT; mode++)
+    {
+        s.setModesMask(1 << mode);
+        Animation a(10, 5, 0);
+        Rgb out[11];
+        out[10] = canary;
+        for (uint32_t t = 0; t < 3000; t += 100)
+        {
+            a.update(t, s);
+            a.render(out);
+        }
+        TEST_ASSERT_EQUAL_UINT8(mode, a.mode());
+        TEST_ASSERT_EQUAL_MEMORY(&canary, &out[10], sizeof(Rgb));
+    }
 }
 
 void test_next_enabled_mode()
@@ -75,13 +117,13 @@ void test_mode_switches_after_period()
     s.setModePeriod(10);
     Animation a(LEDS, 1, 0);
     a.update(9999, s);
-    TEST_ASSERT_EQUAL_UINT8(MODE_CLOUD, a.mode());
+    TEST_ASSERT_EQUAL_UINT8(CLOUD, a.mode());
     a.update(10000, s);
-    TEST_ASSERT_EQUAL_UINT8(MODE_BICOLOR, a.mode());
+    TEST_ASSERT_EQUAL_UINT8(BICOLOR, a.mode());
     a.update(20000, s);
-    TEST_ASSERT_EQUAL_UINT8(MODE_SATURATION, a.mode());
+    TEST_ASSERT_EQUAL_UINT8(SATURATION, a.mode());
     a.update(30000, s);
-    TEST_ASSERT_EQUAL_UINT8(MODE_CLOUD, a.mode());
+    TEST_ASSERT_EQUAL_UINT8(CLOUD, a.mode());
 }
 
 void test_disabled_mode_is_left_at_once()
@@ -91,10 +133,10 @@ void test_disabled_mode_is_left_at_once()
     s.setModePeriod(3600);
     Animation a(LEDS, 1, 0);
     a.update(100, s);
-    TEST_ASSERT_EQUAL_UINT8(MODE_CLOUD, a.mode());
+    TEST_ASSERT_EQUAL_UINT8(CLOUD, a.mode());
     s.setModesMask(0x04);
     a.update(200, s);
-    TEST_ASSERT_EQUAL_UINT8(MODE_SATURATION, a.mode());
+    TEST_ASSERT_EQUAL_UINT8(SATURATION, a.mode());
 }
 
 void test_shorter_mode_period_applies_at_once()
@@ -104,10 +146,10 @@ void test_shorter_mode_period_applies_at_once()
     s.setModePeriod(3600);
     Animation a(LEDS, 1, 0);
     a.update(5000, s);
-    TEST_ASSERT_EQUAL_UINT8(MODE_CLOUD, a.mode());
+    TEST_ASSERT_EQUAL_UINT8(CLOUD, a.mode());
     s.setModePeriod(5);
     a.update(5001, s);
-    TEST_ASSERT_EQUAL_UINT8(MODE_BICOLOR, a.mode());
+    TEST_ASSERT_EQUAL_UINT8(BICOLOR, a.mode());
 }
 
 void test_hue_reaches_target_in_one_period_for_long_periods()
@@ -175,7 +217,7 @@ static bool isHueAtSomeBrightness(const Rgb &c, uint16_t hue)
 void test_bicolor_uses_only_two_hues()
 {
     Settings s;
-    s.setModesMask(1 << MODE_BICOLOR);
+    s.setModesMask(1 << BICOLOR);
     s.setColorPeriod(1800);
     Animation a(LEDS, 11, 0);
     a.update(0, s);
@@ -206,6 +248,8 @@ int main()
 {
     UNITY_BEGIN();
     RUN_TEST(test_render_regression);
+    RUN_TEST(test_mode_table);
+    RUN_TEST(test_every_mode_writes_only_led_count_colors);
     RUN_TEST(test_next_enabled_mode);
     RUN_TEST(test_ease_in_out);
     RUN_TEST(test_mode_switches_after_period);

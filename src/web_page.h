@@ -44,24 +44,26 @@ static const char WEB_PAGE[] PROGMEM = R"HTML(
 
   <div class="row box">
     <div class="label">Modes</div>
-    <div class="modes">
-      <label><input id="m1" type="checkbox"> Mode 1: color clouds</label>
-      <label><input id="m2" type="checkbox"> Mode 2: two colors with dark gaps</label>
-      <label><input id="m3" type="checkbox"> Mode 3: saturation clouds</label>
-    </div>
+    <div id="modes" class="modes"></div>
     <div class="small">One mode always stays enabled.</div>
   </div>
 
 <script>
+function modeBoxes() {
+  return [...modes.querySelectorAll('input')];
+}
+
 async function getState() {
   const r = await fetch('/state', { cache: 'no-store' });
   const s = await r.json();
   sp.value = s.smoothness;
   cp.value = s.colorPeriodSec;
   mp.value = s.modePeriodSec;
-  m1.checked = (s.modesMask & 1) !== 0;
-  m2.checked = (s.modesMask & 2) !== 0;
-  m3.checked = (s.modesMask & 4) !== 0;
+  // One checkbox per mode name from the firmware.
+  modes.innerHTML = s.modes.map((name, i) =>
+    `<label><input type="checkbox" ${(s.modesMask >> i) & 1 ? 'checked' : ''}> ${i + 1}: ${name}</label>`
+  ).join('');
+  modeBoxes().forEach(box => box.onchange = scheduleSend);
   spVal.textContent = sp.value;
   cpVal.textContent = cp.value;
   mpVal.textContent = mp.value;
@@ -74,7 +76,7 @@ function scheduleSend() {
 }
 
 async function sendState() {
-  const mask = (m1.checked?1:0) | (m2.checked?2:0) | (m3.checked?4:0);
+  const mask = modeBoxes().reduce((m, box, i) => box.checked ? m | (1 << i) : m, 0);
   const url = `/set?sp=${sp.value}&cp=${cp.value}&mp=${mp.value}&mask=${mask}`;
   await fetch(url, { method: 'GET', cache: 'no-store' });
   spVal.textContent = sp.value;
@@ -85,9 +87,6 @@ async function sendState() {
 sp.oninput = scheduleSend;
 cp.oninput = scheduleSend;
 mp.oninput = scheduleSend;
-m1.onchange = scheduleSend;
-m2.onchange = scheduleSend;
-m3.onchange = scheduleSend;
 
 getState();
 </script>

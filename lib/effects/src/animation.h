@@ -1,18 +1,11 @@
 #pragma once
 #include <stdint.h>
 #include "color.h"
+#include "modes.h"
 #include "noise.h"
 #include "settings.h"
 
-enum Mode : uint8_t
-{
-    MODE_CLOUD = 0,      // colours wander around the theme hue
-    MODE_BICOLOR = 1,    // theme hue and its complement, split by dark gaps
-    MODE_SATURATION = 2, // theme hue only, clouds of different saturation
-    MODE_COUNT = 3,
-};
-
-// Next mode after 'current' that is enabled in 'mask'. Returns 'current'
+// Next mode (index in MODES) after 'current' that is enabled in 'mask'. Returns 'current'
 // if it is the only enabled mode, and 0 if the mask is empty.
 uint8_t nextEnabledMode(uint8_t current, uint8_t mask);
 
@@ -25,7 +18,8 @@ uint16_t randomHue(Lfsr32 &rng);
 /*
 The whole effect engine. The firmware and the emulator both use it:
   update() - call often: moves the theme hue and switches modes (time based);
-  render() - call once per frame: moves the noise one row and fills the colours.
+  render() - call once per frame: moves the noise one row and lets the
+             current mode (see modes.cpp) fill the colours.
 */
 class Animation
 {
@@ -39,7 +33,7 @@ public:
     void update(uint32_t nowMs, const Settings &settings);
     void render(Rgb *out);
 
-    uint8_t mode() const { return mode_; }
+    uint8_t mode() const { return mode_; } // index in MODES
     uint16_t hue() const { return hue_; }
     uint8_t ledCount() const { return ledCount_; }
 
@@ -64,6 +58,7 @@ private:
     uint16_t hueTarget_;
     uint32_t hueStartMs_;
 
-    uint8_t mode_ = MODE_CLOUD;
+    uint8_t mode_ = 0;
     uint32_t modeStartMs_;
+    uint32_t nowMs_;
 };

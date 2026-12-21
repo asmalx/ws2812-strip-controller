@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "modes.h"
 
 static long clampLong(long value, long lo, long hi)
 {
@@ -26,6 +27,7 @@ void Settings::setModePeriod(long seconds)
 
 void Settings::setModesMask(long mask)
 {
-    mask = clampLong(mask, 0, ALL_MODES);
+    const long allModes = (1L << MODE_COUNT) - 1;
+    mask = mask > 0 ? (mask & allModes) : 0;
     modesMask = mask ? (uint8_t)mask : 0x01;
 }

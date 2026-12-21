@@ -43,7 +43,7 @@ class Simulation:
         if self.prototype is None:
             return colors
         coarse, fine = self.engine.rows()
-        frame = Frame(self.engine.led_count, coarse, fine, self.engine.hue, now, self.frames)
+        frame = Frame(self.engine.led_count, coarse, fine, self.engine.hue, now)
         colors = PROTOTYPES[self.prototype](frame)
         if len(colors) != self.engine.led_count:
             raise ValueError(f"prototype '{self.prototype}' returned {len(colors)} colours, "
