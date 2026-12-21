@@ -2,7 +2,7 @@
 // The colour changes slowly, so the pile shows layers. When the strip is
 // full, the floor opens and the sand runs out. Then it starts again.
 //
-// Settings: 0 grains per second (1/10), 1 gravity (LED/s^2), 2 grains in one
+// Settings: 0 grains per second for 100 LEDs (1/10), 1 gravity (LED/s^2), 2 grains in one
 //           colour layer, 3 colour spread of the layers (degrees).
 #include "kit.h"
 
@@ -87,7 +87,9 @@ void render(const Frame &f, Rgb *out)
             grainHue[k] = packHue(f.hue + offset + randomRange(rng, -20, 20));
             falling++;
             count++;
-            waitMs += 10000 / f.params[0];
+            // params[0] is in 1/10 grains per second for 100 LEDs, so the pile fills in the
+            // same time on every strip length (short strips count as 20 LEDs).
+            waitMs += 1000000L / ((int32_t)f.params[0] * (n < 20 ? 20 : n));
             if (waitMs < 0)
                 waitMs = 0;
         }
@@ -127,5 +129,5 @@ void render(const Frame &f, Rgb *out)
 
 // {name, min, max, default, decimals, flags, random min, random max}
 extern const Mode SAND_PILE = {"sand pile", render,
-    {{"grains per second", 5, 400, 60, 1, 0, 20, 120}, {"gravity (LED/s2)", 10, 250, 80, 0, 0, 40, 200},
+    {{"grains/s per 100 LEDs", 5, 400, 60, 1, 0, 20, 120}, {"gravity (LED/s2)", 10, 250, 80, 0, 0, 40, 200},
       {"grains per layer", 1, 20, 6, 0, 0, 3, 15}, {"color spread (deg)", 0, 180, 94, 0, 0, 30, 150}}};
