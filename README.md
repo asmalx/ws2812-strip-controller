@@ -6,9 +6,9 @@ Firmware for an **ESP8266 / ESP8285** board. It drives a **WS2812(B)** LED strip
 smooth color effects that use Perlin noise. You change the settings from your phone: the board
 starts its own Wi-Fi network, and the settings page opens when you connect.
 
-![The cloud effect on a 99-LED strip](docs/mode-cloud.png)
+![The fireworks effect on a 99-LED strip](docs/mode-fireworks.png)
 
-*The `cloud` effect on 99 LEDs, made with the [emulator](#emulator). See all effects in [Effects](#effects).*
+*The `fireworks` effect on 99 LEDs, made with the [emulator](#emulator). See all effects in [Effects](#effects).*
 
 ## Contents
 
@@ -135,88 +135,116 @@ A setting value is an integer; `decimals` only changes how the page shows it (va
 
 ## Effects
 
-All effects use one main color. This color moves slowly to a new random color (see *Color change time*).
-
-**1. `cloud`**: Bright, fully saturated colors near the main color. They move along the strip.
-Settings: speed, color spread (±5–180°, default ±47°).
-
-![The cloud effect](docs/mode-cloud.png)
-
-**2. `bicolor`**: The main color and its opposite color. Dark gaps separate them.
-Settings: speed, dark gaps (0–2000, default 100; higher = wider gaps).
-
-![The bicolor effect](docs/mode-bicolor.png)
-
-**3. `saturation`**: The main color only. Some areas are pale or almost white.
-Settings: speed, color (25–400 %, default 100 %; lower = more pale areas).
-
-![The saturation effect](docs/mode-saturation.png)
-
-These effects use the main color and the noise. The next effects have their own physics.
-Their settings are on the mode cards of the settings page.
+The settings of each mode are on its card on the settings page. The main color moves slowly to a new random
+color (see *Color change time*); many modes use it.
 
 | # | Name | What you see | Settings |
 |---|------|--------------|----------|
-| 4 | `fireworks` | A rocket with a white head and a yellow–red tail flies up, slows down and explodes. The sparks fly apart, flash white, change to a color, crackle and go out. | launch gap, sparks, spark speed, spark drag |
-| 5 | `fireplace` | Two flames grow from glowing embers in the middle of the strip to the ends. | cooling, sparking |
-| 6 | `raindrops` | Drops fall on dark water. Each drop makes two rings that move out and fade. | drops per second, ring speed, ring life |
-| 7 | `fireflies` | Yellow-green fireflies blink at random. Each blink pushes the clocks of near fireflies, so after about a minute they blink together. Then they move and start again. | coupling, reach, round |
-| 8 | `thunderstorm` | Dark clouds. Sometimes lightning flickers through them: 2–5 fast flashes with ragged edges, and the clouds light up. | strike gap, afterglow, cloud speed |
-| 9 | `meteors` | Bright meteors fly over the strip. Their tails break up into sparkles. | meteors per second, max speed |
-| 10 | `lava lamp` | Soft blobs of wax move slowly, join together and split again. | speed |
-| 11 | `pendulum wave` | Each LED is a pendulum with a slightly different length. They make waves, groups and chaos, and after one cycle they are all in step again. | cycle, first swings |
-| 12 | `ocean shore` | Waves roll to the beach at the end of the strip, break into white foam, and the foam flows back. | set gap, wave speed |
-| 13 | `cell division` | A reaction–diffusion model: a cell grows and divides again and again until the strip is full. Then all cells but one die, and it starts again. | steps per second |
+| 1 | `clouds` | Bright colors near the main color move along the strip. With *pale areas*, some areas are pale or almost white. | speed (rows/s), color spread (deg), pale areas (%) |
+| 2 | `bicolor` | The main color and its opposite color. Dark gaps separate them. | speed (rows/s), dark gaps |
+| 3 | `fireworks` | A rocket with a white head and a yellow–red tail flies up, slows down and explodes. The sparks fly apart, flash white, change to a color, crackle and go out. | launch gap (s), sparks, spark speed (LED/s), spark drag |
+| 4 | `fire` | Flames grow from glowing embers. 2 flames: a fireplace in the middle of the strip. Many flames: a row of candles. Drafts make all flames flicker hard. | cooling, sparking, flames, flicker (%), drafts (/s) |
+| 5 | `raindrops` | Drops fall on dark water. Each drop makes two rings that move out and fade. | drops per second, ring speed (LED/s), ring life (s) |
+| 6 | `twinkle` | Lights that blink. Colors 0: yellow-green fireflies; each blink pushes the clocks of near fireflies, so they slowly blink together (*sync*). Colors 1–3: holiday lights in warm white, near the main color, or many colors. | sync, reach (LEDs), lights (%), period (s), fade in (%), colors |
+| 7 | `thunderstorm` | Dark clouds. Sometimes lightning flickers through them: 2–5 fast flashes with ragged edges, and the clouds light up. | strike gap (s), afterglow (s), cloud speed (rows/s) |
+| 8 | `meteors` | Bright meteors fly over the strip. Their tails break up into sparkles. | meteors per second, max speed (LED/s) |
+| 9 | `lava lamp` | Soft blobs of wax move slowly, join together and split again. | speed |
+| 10 | `pendulum wave` | Each LED is a pendulum with a slightly different length. They make waves, groups and chaos, and after one cycle they are all in step again. | cycle (s), first swings |
+| 11 | `ocean shore` | Waves roll to the beach at the end of the strip, break into white foam, and the foam flows back. | set gap (s), wave speed (LED/s) |
+| 12 | `cell division` | A reaction–diffusion model: a cell grows and divides again and again until the strip is full. Then all cells but one die, and it starts again. | steps per second |
+| 13 | `bouncing` | Balls pop up from the bottom, fall and bounce lower each time. With low *bounce*, many balls, *pan* glow and *white*: popcorn. | balls, gravity (LED/s2), bounce (%), pops (/s), pan, white (%) |
+| 14 | `aurora` | Green, teal and violet curtains of light drift, fade in and out, and shimmer. | curtains (per 100 LEDs), drift (LED/s), shimmer (%), width (LEDs) |
+| 15 | `heartbeat` | "Lub-dub" pulses move from the middle to the ends, and the strip glows a little with each beat. | beats per minute, pulse speed (LED/s), pulse width (LEDs), glow (%), color |
+| 16 | `drip` | A drop grows at the top, falls, and splashes droplets at the bottom, where a puddle glows. | grow time (s), gravity (LED/s2), splash droplets |
+| 17 | `sand pile` | Grains fall and stack in colored layers. When the strip is full, the sand runs out and it starts again. | grains/s per 100 LEDs, gravity (LED/s2), grains per layer, color spread (deg) |
+| 18 | `automaton` | Each LED is a cell of an elementary cellular automaton (rules 30, 90, 110, 184 and others). The rows grow along the strip; old cells change color. It restarts when the pattern dies or repeats. | rule, steps per second, cells on (%) |
+| 19 | `day and night` | Night with stars, a red sunrise, a day with a sun and soft clouds, a sunset. A long cycle works as a wake-up light. | cycle (s), stars (%), sun size (LEDs), clouds (%), cloud speed (rows/s) |
 
-<details><summary>Previews of modes 4–13 (8 s each, default settings)</summary>
+The random variation picks values only in a range that looks good. The ranges are in the code of each mode
+(`lib/effects/src/modes/`, the last two numbers of each setting).
 
-**4. `fireworks`**
+<details><summary>Previews (8 s each, default settings)</summary>
+
+**1. `clouds`**
+
+![The clouds effect](docs/mode-clouds.png)
+
+**2. `bicolor`**
+
+![The bicolor effect](docs/mode-bicolor.png)
+
+**3. `fireworks`**
 
 ![The fireworks effect](docs/mode-fireworks.png)
 
-**5. `fireplace`**
+**4. `fire`**
 
-![The fireplace effect](docs/mode-fireplace.png)
+![The fire effect](docs/mode-fire.png)
 
-**6. `raindrops`**
+**5. `raindrops`**
 
 ![The raindrops effect](docs/mode-raindrops.png)
 
-**7. `fireflies`**
+**6. `twinkle`**
 
-![The fireflies effect](docs/mode-fireflies.png)
+![The twinkle effect](docs/mode-twinkle.png)
 
-**8. `thunderstorm`**
+**7. `thunderstorm`**
 
 ![The thunderstorm effect](docs/mode-thunderstorm.png)
 
-**9. `meteors`**
+**8. `meteors`**
 
 ![The meteors effect](docs/mode-meteors.png)
 
-**10. `lava lamp`**
+**9. `lava lamp`**
 
 ![The lava lamp effect](docs/mode-lava-lamp.png)
 
-**11. `pendulum wave`**
+**10. `pendulum wave`**
 
 ![The pendulum wave effect](docs/mode-pendulum-wave.png)
 
-**12. `ocean shore`**
+**11. `ocean shore`**
 
 ![The ocean shore effect](docs/mode-ocean-shore.png)
 
-**13. `cell division`**
+**12. `cell division`**
 
 ![The cell division effect](docs/mode-cell-division.png)
 
+**13. `bouncing`**
+
+![The bouncing effect](docs/mode-bouncing.png)
+
+**14. `aurora`**
+
+![The aurora effect](docs/mode-aurora.png)
+
+**15. `heartbeat`**
+
+![The heartbeat effect](docs/mode-heartbeat.png)
+
+**16. `drip`**
+
+![The drip effect](docs/mode-drip.png)
+
+**17. `sand pile`**
+
+![The sand pile effect](docs/mode-sand-pile.png)
+
+**18. `automaton`**
+
+![The automaton effect](docs/mode-automaton.png)
+
+**19. `day and night`**
+
+![The day and night effect](docs/mode-day-and-night.png)
+
 </details>
 
-The previews use speed 10 rows/s and color change time 4 s, so that the changes are easy to see.
-To make them again, run this command in `tools/emulator` for each mode:
-`python3 -m ledemu --modes cloud --speed 10 --color-period 4 export --seconds 8 --out ../../docs/mode-cloud.png`.
-For modes 4–13 use the default settings and `--mode-period 3600`, for example
-`python3 -m ledemu --modes "lava lamp" --mode-period 3600 export --seconds 8 --out ../../docs/mode-lava-lamp.png`.
+To make a preview again, run this command in `tools/emulator`:
+`python3 -m ledemu --modes "lava lamp" --mode-period 3600 --color-period 20 export --seconds 8 --out ../../docs/mode-lava-lamp.png`.
 
 ## Emulator
 
@@ -228,7 +256,7 @@ You need Python 3.10 or later with tkinter, and `g++`. You do not need `pip inst
 ```bash
 cd tools/emulator
 python3 -m ledemu                                       # open the live window
-python3 -m ledemu --modes cloud,bicolor --mode-period 5 # start with other settings
+python3 -m ledemu --modes clouds,bicolor --mode-period 5 # start with other settings
 python3 -m ledemu --web                                 # also serve the device settings page
 python3 -m ledemu export --seconds 10 --out effect.png  # save an animation (animated PNG)
 python3 -m ledemu --help                                # all options
@@ -254,21 +282,6 @@ Select it in the **Source** list. When you like it, port it to C++ (see [Add a n
 `tools/emulator/compare_prototype.py` shows a prototype and its C++ port side by side, as a time-slice image:
 `python3 compare_prototype.py "my effect" "my effect" 20 compare.png`.
 When the C++ port is good, remove the prototype. `sparkle.py` stays as an example.
-
-Prototypes to try now (not in the firmware yet):
-
-| Prototype | What you see | Settings |
-|-----------|--------------|----------|
-| `bouncing balls` | Balls fall to LED 0, bounce lower each time, and get a new kick. | balls, gravity, bounce |
-| `popcorn` | Kernels pop up from a hot pan at LED 0, fall back and bounce once. | rate, gravity, height |
-| `aurora` | Soft green and violet curtains move slowly and shimmer. | curtains, drift, shimmer |
-| `candles` | A row of candles that flicker; sometimes a draft moves all flames. | candles, flicker, drafts |
-| `twinkle lights` | Holiday lights that fade in and out, each with its own rhythm. | density, speed, colors |
-| `drip` | A drop grows at the top, falls, and splashes at the bottom. | grow, gravity, splash |
-| `heartbeat` | "Lub-dub": red pulses move from the middle to the ends. | BPM, spread, color |
-| `sand pile` | Grains fall and stack in coloured layers; when full, the sand runs out. | rate, gravity, layer |
-| `cellular automaton` | Each LED is a cell of an elementary cellular automaton (rule 30, 90, 110, 184, ...). | rule, steps |
-| `day and night` | Night with stars, sunrise from LED 0, day, sunset. | cycle, stars |
 
 ## Add a new effect
 
@@ -413,8 +426,8 @@ lib/effects/src/        effect engine, no Arduino dependency
   noise.*                 random source and Perlin noise
   color.*                 HSV to RGB, hue helpers
   settings.*              user settings and their limits
-  modes.*                 the mode table with the settings of each mode, and the 3 noise modes
-  modes/                  the effects with a state, one file each; kit.h has integer tools
+  modes.*                 Frame, Param, Mode, and the list of modes
+  modes/                  the effects, one file each with its settings; kit.h has integer tools
   animation.*             main color movement, mode switching
 src/                    ESP8266 code
   main.cpp                configuration, setup(), loop(), frame timing
