@@ -153,23 +153,48 @@ The window shows the strip as it looks in real life. The controls are the same a
 
 - **Time scale**: runs the simulation faster, so you can see slow color changes.
 - **Mode**: selects the firmware effects or a Python prototype effect.
+- **Prototype settings**: when you select a prototype, sliders for its settings show below the controls.
 - **Space**: pauses and continues.
 
 With `--web`, the emulator also serves the settings page of the device on <http://127.0.0.1:8000/>
 (use `--web 9000` for another port). It is the same page (`src/web_page.h`) with the same HTTP API and limits.
 When you change a setting on the page, the strip and the controls in the window change too.
 
+### Prototype effects
+
+These effects are in Python only (`tools/emulator/ledemu/prototypes/`). Try them, and port the best ones to C++.
+
+| Name | What you see |
+|------|--------------|
+| `fireworks` | A rocket with a white head and a yellow–red tail flies up, slows down and explodes. The sparks fly apart, flash white, change to a color, crackle and go out. |
+| `fireplace` | Two flames grow from the middle of the strip to the ends, with glowing embers at the base. |
+| `raindrops` | Drops fall on dark water. Each drop makes two rings that move out and fade. |
+| `fireflies` | Yellow-green fireflies blink at random. Each blink pushes the clocks of near fireflies, so after about a minute they blink together. Then they move and start again. |
+| `thunderstorm` | Dark clouds. Sometimes lightning flickers through them: 2–5 fast flashes with ragged edges, and the clouds light up. |
+| `meteor shower` | Bright meteors fly over the strip. Their tails break up into sparkles. |
+| `lava lamp` | Soft blobs of wax move slowly, join together and split again. |
+| `pendulum wave` | Each LED is a pendulum with a slightly different length. They make waves, groups and chaos, and after 90 s they are all in step again. |
+| `ocean shore` | Waves roll to the beach at the end of the strip, break into white foam, and the foam flows back. |
+| `cell division` | A reaction–diffusion model: a cell grows and divides again and again until the strip is full. Then all cells but one die, and it starts again. |
+
 ## Add a new effect
 
 All effects are in one file: `lib/effects/src/modes.cpp`. To add an effect, you change only this file.
 
-1. **Make a prototype in Python (optional).** Add a function to `tools/emulator/ledemu/modes.py`:
+1. **Make a prototype in Python (optional).** Add a file to `tools/emulator/ledemu/prototypes/`
+   and import it in `prototypes/__init__.py`. For an effect that uses only the noise, the main color and the time,
+   write a function:
 
    ```python
+   from ..modes import Frame, hsv, prototype
+
    @prototype("my effect")
-   def my_effect(f: Frame) -> list[tuple[int, int, int]]:
-       return [hsv_to_rgb(f.hue + f.coarse[i] // 16, 255, 200) for i in range(f.led_count)]
+   def my_effect(f: Frame) -> list:
+       return [hsv(f.hue + f.coarse[i] // 16, 255, 200) for i in range(f.led_count)]
    ```
+
+   For an effect with a state (particles, physics), write a subclass of `Effect` with `start()` and `draw()`.
+   Put the settings to tune in `PARAMS`. See `prototypes/fireworks.py` for an example.
 
    Run `python3 -m ledemu` and select "my effect" in the **Mode** list.
    Change the code and run it again until you like the result.
@@ -287,7 +312,7 @@ src/                    ESP8266 code
   web_page.h              settings page (HTML)
 test/                   unit tests for lib/effects
 tools/emulator/         Python emulator: ledemu package (engine, simulation, window, web page,
-                        animated PNG export), C interface, tests
+                        animated PNG export, prototype effects), C interface, tests
 scripts/coverage.sh     unit tests and coverage report
 docs/                   images for this README
 .github/                CI/CD workflows, Dependabot, pull request template

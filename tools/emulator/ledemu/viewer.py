@@ -93,8 +93,30 @@ class Viewer:
         ttk.Label(modes, text="   Mode:").pack(side="left")
         ttk.Combobox(modes, textvariable=self.source, state="readonly", width=20,
                      values=[FIRMWARE, *PROTOTYPES]).pack(side="left")
-        self.source.trace_add("write", lambda *_: self.apply())
+        self.source.trace_add("write", lambda *_: (self.apply(), self.show_params()))
         ttk.Button(modes, text="Pause / run (space)", command=self.toggle_pause).pack(side="left", padx=8)
+
+        self.params_box = ttk.Frame(self.root)  # sliders of the selected prototype (PARAMS)
+        self.params_box.pack(fill="x", padx=8)
+
+    def show_params(self) -> None:
+        """Make one slider for each entry in PARAMS of the selected prototype."""
+        for widget in self.params_box.winfo_children():
+            widget.destroy()
+        proto = PROTOTYPES.get(self.source.get())
+        for row, (name, (lo, hi)) in enumerate(getattr(proto, "PARAMS", {}).items()):
+            is_int = isinstance(getattr(proto, name), int)
+            var = (tk.IntVar if is_int else tk.DoubleVar)(value=getattr(proto, name))
+
+            def changed(_value, name=name, var=var, is_int=is_int) -> None:
+                value = float(var.get())
+                setattr(proto, name, round(value) if is_int else round(value, 3))
+                var.set(getattr(proto, name))
+
+            ttk.Label(self.params_box, text=name.lower().replace("_", " ")).grid(row=row, column=0, sticky="w")
+            ttk.Scale(self.params_box, from_=lo, to=hi, variable=var, length=320,
+                      command=changed).grid(row=row, column=1, sticky="we")
+            ttk.Label(self.params_box, textvariable=var, width=6).grid(row=row, column=2)
 
     def show_settings(self) -> None:
         """Move the controls to the current settings (they can change from the web page)."""
