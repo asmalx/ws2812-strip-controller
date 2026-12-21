@@ -1,0 +1,7 @@
+{
+  "name": "effects",
+  "version": "1.0.0",
+  "description": "Portable LED effect engine: noise, colour maths, hue drift, modes. No Arduino dependency.",
+  "frameworks": "*",
+  "platforms": "*"
+}
