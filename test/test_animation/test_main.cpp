@@ -62,26 +62,32 @@ void test_mode_table()
     }
 }
 
-// Runs for every mode, also for new ones: a mode must write exactly ledCount colours.
+// Runs for every mode, also for new ones: with 1, 10 and 99 LEDs, and with the
+// mode settings at default, min and max, a mode writes only ledCount colours.
 void test_every_mode_writes_only_led_count_colors()
 {
     const Rgb canary = {1, 2, 3};
-    Settings s;
-    s.setModePeriod(3600);
+    const uint8_t ledCounts[] = {1, 10, 99};
     for (uint8_t mode = 0; mode < MODE_COUNT; mode++)
-    {
-        s.setModesMask(1 << mode);
-        Animation a(10, 5, 0);
-        Rgb out[11];
-        out[10] = canary;
-        for (uint32_t t = 0; t < 3000; t += 100)
-        {
-            a.update(t, s);
-            a.render(out);
-        }
-        TEST_ASSERT_EQUAL_UINT8(mode, a.mode());
-        TEST_ASSERT_EQUAL_MEMORY(&canary, &out[10], sizeof(Rgb));
-    }
+        for (uint8_t n : ledCounts)
+            for (int variant = 0; variant < 3; variant++) // default, min, max
+            {
+                Settings s;
+                s.setModePeriod(3600);
+                s.setModesMask(1L << mode);
+                for (uint8_t i = 0; i < MAX_PARAMS && variant > 0; i++)
+                    s.setParam(mode, i, variant == 1 ? -32768 : 32767);
+                Animation a(n, 5, 0);
+                Rgb out[100];
+                out[n] = canary;
+                for (uint32_t t = 0; t < 20000; t += 20)
+                {
+                    a.update(t, s);
+                    a.render(out);
+                }
+                TEST_ASSERT_EQUAL_UINT8(mode, a.mode());
+                TEST_ASSERT_EQUAL_MEMORY_MESSAGE(&canary, &out[n], sizeof(Rgb), MODES[mode].name);
+            }
 }
 
 void test_next_enabled_mode()
@@ -282,6 +288,36 @@ void test_long_stop_does_not_jump()
     TEST_ASSERT_EQUAL_UINT16_ARRAY(b, a, LEDS);
 }
 
+void test_show_starts_a_mode_at_once()
+{
+    Settings s;
+    s.setModesMask(0x03);
+    s.setModePeriod(3600);
+    Animation a(LEDS, 1, 0);
+    a.update(100, s);
+    a.show(BICOLOR);
+    TEST_ASSERT_EQUAL_UINT8(BICOLOR, a.mode());
+    a.update(200, s);
+    TEST_ASSERT_EQUAL_UINT8(BICOLOR, a.mode()); // stays: the period starts again
+    a.show(MODE_COUNT);                         // unknown: no change
+    TEST_ASSERT_EQUAL_UINT8(BICOLOR, a.mode());
+}
+
+void test_render_clears_the_strip_first()
+{
+    // A mode only adds light; old colours must not stay.
+    Settings s;
+    s.setModesMask(1 << 3); // the first effect after the 3 noise modes
+    Animation a(LEDS, 1, 0);
+    Rgb out[LEDS];
+    for (Rgb &c : out)
+        c = {9, 9, 9};
+    a.update(0, s);
+    a.render(out); // first frame: nothing drawn yet in fireworks
+    for (const Rgb &c : out)
+        TEST_ASSERT_TRUE(c.r == 0 && c.g == 0 && c.b == 0);
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -300,5 +336,7 @@ int main()
     RUN_TEST(test_rows_are_exposed_for_prototyping);
     RUN_TEST(test_noise_position_depends_on_time_only);
     RUN_TEST(test_long_stop_does_not_jump);
+    RUN_TEST(test_show_starts_a_mode_at_once);
+    RUN_TEST(test_render_clears_the_strip_first);
     return UNITY_END();
 }

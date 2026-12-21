@@ -11,31 +11,58 @@ extern "C"
 
     void anim_free(Animation *a) { delete a; }
 
-    void anim_update(Animation *a, uint32_t nowMs, uint16_t speed,
-                     uint16_t colorPeriodSec, uint16_t modePeriodSec, uint8_t modesMask)
+    // Settings with the firmware rules (Settings::set*).
+    // params: MAX_MODES * MAX_PARAMS values, mode by mode.
+    static Settings makeSettings(int32_t speed, int32_t colorPeriodSec, int32_t modePeriodSec,
+                                 int32_t modesMask, const int32_t *params)
     {
         Settings s;
         s.setSpeed(speed);
         s.setColorPeriod(colorPeriodSec);
         s.setModePeriod(modePeriodSec);
         s.setModesMask(modesMask);
-        a->update(nowMs, s);
+        for (uint8_t m = 0; m < MODE_COUNT; m++)
+            for (uint8_t i = 0; i < MAX_PARAMS; i++)
+                s.setParam(m, i, params[m * MAX_PARAMS + i]);
+        return s;
     }
 
-    // Clamp settings with the firmware rules (Settings::set*). out: speed,
-    // colour period, mode period, modes mask.
-    void settings_clamp(int32_t speed, int32_t colorPeriodSec, int32_t modePeriodSec,
-                        int32_t modesMask, uint16_t *out)
+    void anim_update(Animation *a, uint32_t nowMs, int32_t speed, int32_t colorPeriodSec,
+                     int32_t modePeriodSec, int32_t modesMask, const int32_t *params)
     {
-        Settings s;
-        s.setSpeed(speed);
-        s.setColorPeriod(colorPeriodSec);
-        s.setModePeriod(modePeriodSec);
-        s.setModesMask(modesMask);
+        a->update(nowMs, makeSettings(speed, colorPeriodSec, modePeriodSec, modesMask, params));
+    }
+
+    void anim_show(Animation *a, uint8_t mode) { a->show(mode); }
+
+    // Clamp settings. out: speed, colour period, mode period, modes mask, then the params.
+    void settings_clamp(int32_t speed, int32_t colorPeriodSec, int32_t modePeriodSec,
+                        int32_t modesMask, const int32_t *params, int32_t *out)
+    {
+        const Settings s = makeSettings(speed, colorPeriodSec, modePeriodSec, modesMask, params);
         out[0] = s.speed;
         out[1] = s.colorPeriodSec;
         out[2] = s.modePeriodSec;
         out[3] = s.modesMask;
+        for (uint8_t m = 0; m < MAX_MODES; m++)
+            for (uint8_t i = 0; i < MAX_PARAMS; i++)
+                out[4 + m * MAX_PARAMS + i] = s.params[m][i];
+    }
+
+    uint8_t max_modes() { return MAX_MODES; }
+    uint8_t max_params() { return MAX_PARAMS; }
+
+    // Setting i of mode m: returns its name (nullptr if none); out: min, max, default, decimals.
+    const char *mode_param(uint8_t m, uint8_t i, int32_t *out)
+    {
+        if (m >= MODE_COUNT || i >= MAX_PARAMS || MODES[m].params[i].name == nullptr)
+            return nullptr;
+        const Param &p = MODES[m].params[i];
+        out[0] = p.min;
+        out[1] = p.max;
+        out[2] = p.standard;
+        out[3] = p.decimals;
+        return p.name;
     }
 
     // rgb: ledCount * 3 bytes (R, G, B per LED).

@@ -98,8 +98,8 @@ The firmware file is `.pio/build/esp8266/firmware.bin`.
 |---------|-------|---------|--------------|
 | Speed | 0.01–50 rows/s | 5 rows/s | How fast the pattern moves along the strip. The slider is logarithmic, so you can set very slow speeds. The strip always shows 50 frames per second, so slow movement is smooth. |
 | Color change time | 1–1800 s | 6 s | Time for the main color to move to the next random color. |
-| Mode time | 1–3600 s | 10 s | Time that each enabled effect stays on. Then the next enabled effect starts. |
-| Modes | one checkbox for each mode | mode 1 | The effects in the cycle. One effect always stays enabled. |
+| Mode time | 1–3600 s | 10 s | Time that each checked mode stays on. Then the next checked mode starts. |
+| Modes | one card for each mode | mode 1 | The checkbox puts the mode in the cycle. One mode always stays checked. **Show** starts the mode now. Open the card to change the settings of the mode. The mode on the strip has a green *now* mark. |
 
 The settings are in RAM only. They go back to the defaults when the power goes off.
 
@@ -108,10 +108,24 @@ The settings are in RAM only. They go back to the defaults when the power goes o
 | Request | Result |
 |---------|--------|
 | `GET /` | The settings page. |
-| `GET /state` | The settings as JSON, for example `{"speed":500,"colorPeriodSec":6,"modePeriodSec":10,"modesMask":1,"modes":["cloud","bicolor","saturation"]}`. `speed` is in 1/100 rows per second (500 = 5 rows/s). `modes` is the list of mode names. |
-| `GET /set?sp=&cp=&mp=&mask=` | Changes the settings that you send: `sp` speed (1–5000, in 1/100 rows per second), `cp` color change time, `mp` mode time, `mask` modes. Values outside the range change to the nearest limit. |
+| `GET /state` | The settings as JSON (see below). |
+| `GET /set?sp=&cp=&mp=&mask=` | Changes the settings that you send: `sp` speed (1–5000, in 1/100 rows per second), `cp` color change time, `mp` mode time, `mask` modes in the cycle. |
+| `GET /set?mode=N&p0=&p1=&p2=&p3=` | Changes the settings of mode N (0 = first mode). `p0` is its first setting. |
+| `GET /set?show=N` | Starts mode N now and puts it in the cycle. |
 
-`mask` is a bit field: 1 = mode 1, 2 = mode 2, 4 = mode 3. For example, `mask=5` enables modes 1 and 3.
+Values outside the range change to the nearest limit. Unknown modes and settings have no effect.
+`mask` is a bit field: 1 = mode 1, 2 = mode 2, 4 = mode 3, and so on. For example, `mask=5` enables modes 1 and 3.
+
+`/state` example (shortened):
+
+```json
+{"speed":500,"colorPeriodSec":6,"modePeriodSec":10,"modesMask":1,"mode":0,
+ "modes":[{"name":"cloud","params":[]},
+          {"name":"fireworks","params":[{"name":"sparks","min":3,"max":30,"decimals":0,"value":12}, ...]}, ...]}
+```
+
+`speed` is in 1/100 rows per second (500 = 5 rows/s). `mode` is the mode on the strip now.
+A setting value is an integer; `decimals` only changes how the page shows it (value 22 with 1 decimal is 2.2).
 
 ## Effects
 
@@ -129,9 +143,71 @@ All effects use one main color. This color moves slowly to a new random color (s
 
 ![The saturation effect](docs/mode-saturation.png)
 
+These effects use the main color and the noise. The next effects have their own physics.
+Their settings are on the mode cards of the settings page.
+
+| # | Name | What you see | Settings |
+|---|------|--------------|----------|
+| 4 | `fireworks` | A rocket with a white head and a yellow–red tail flies up, slows down and explodes. The sparks fly apart, flash white, change to a color, crackle and go out. | launch gap, sparks, spark speed, spark drag |
+| 5 | `fireplace` | Two flames grow from glowing embers in the middle of the strip to the ends. | cooling, sparking |
+| 6 | `raindrops` | Drops fall on dark water. Each drop makes two rings that move out and fade. | drops per second, ring speed, ring life |
+| 7 | `fireflies` | Yellow-green fireflies blink at random. Each blink pushes the clocks of near fireflies, so after about a minute they blink together. Then they move and start again. | coupling, reach, round |
+| 8 | `thunderstorm` | Dark clouds. Sometimes lightning flickers through them: 2–5 fast flashes with ragged edges, and the clouds light up. | strike gap, afterglow |
+| 9 | `meteors` | Bright meteors fly over the strip. Their tails break up into sparkles. | meteors per second, max speed |
+| 10 | `lava lamp` | Soft blobs of wax move slowly, join together and split again. | speed |
+| 11 | `pendulum wave` | Each LED is a pendulum with a slightly different length. They make waves, groups and chaos, and after one cycle they are all in step again. | cycle, first swings |
+| 12 | `ocean shore` | Waves roll to the beach at the end of the strip, break into white foam, and the foam flows back. | set gap, wave speed |
+| 13 | `cell division` | A reaction–diffusion model: a cell grows and divides again and again until the strip is full. Then all cells but one die, and it starts again. | steps per second |
+
+<details><summary>Previews of modes 4–13 (8 s each, default settings)</summary>
+
+**4. `fireworks`**
+
+![The fireworks effect](docs/mode-fireworks.png)
+
+**5. `fireplace`**
+
+![The fireplace effect](docs/mode-fireplace.png)
+
+**6. `raindrops`**
+
+![The raindrops effect](docs/mode-raindrops.png)
+
+**7. `fireflies`**
+
+![The fireflies effect](docs/mode-fireflies.png)
+
+**8. `thunderstorm`**
+
+![The thunderstorm effect](docs/mode-thunderstorm.png)
+
+**9. `meteors`**
+
+![The meteors effect](docs/mode-meteors.png)
+
+**10. `lava lamp`**
+
+![The lava lamp effect](docs/mode-lava-lamp.png)
+
+**11. `pendulum wave`**
+
+![The pendulum wave effect](docs/mode-pendulum-wave.png)
+
+**12. `ocean shore`**
+
+![The ocean shore effect](docs/mode-ocean-shore.png)
+
+**13. `cell division`**
+
+![The cell division effect](docs/mode-cell-division.png)
+
+</details>
+
 The previews use speed 10 rows/s and color change time 4 s, so that the changes are easy to see.
 To make them again, run this command in `tools/emulator` for each mode:
 `python3 -m ledemu --modes cloud --speed 10 --color-period 4 export --seconds 8 --out ../../docs/mode-cloud.png`.
+For modes 4–13 use the default settings and `--mode-period 3600`, for example
+`python3 -m ledemu --modes "lava lamp" --mode-period 3600 export --seconds 8 --out ../../docs/mode-lava-lamp.png`.
 
 ## Emulator
 
@@ -152,8 +228,10 @@ python3 -m ledemu --help                                # all options
 The window shows the strip as it looks in real life. The controls are the same as on the settings page, plus:
 
 - **Time scale**: runs the simulation faster, so you can see slow color changes.
-- **Mode**: selects the firmware effects or a Python prototype effect.
-- **Prototype settings**: when you select a prototype, sliders for its settings show below the controls.
+- **Modes in the cycle**: the same checkboxes as on the settings page.
+- **Show now**: starts a mode now, like the **Show** button.
+- **Source**: selects the firmware modes or a Python prototype effect.
+- **Mode settings**: sliders for the settings of the mode on the strip (or of the selected prototype).
 - **Space**: pauses and continues.
 
 With `--web`, the emulator also serves the settings page of the device on <http://127.0.0.1:8000/>
@@ -162,24 +240,13 @@ When you change a setting on the page, the strip and the controls in the window 
 
 ### Prototype effects
 
-These effects are in Python only (`tools/emulator/ledemu/prototypes/`). Try them, and port the best ones to C++.
-
-| Name | What you see |
-|------|--------------|
-| `fireworks` | A rocket with a white head and a yellow–red tail flies up, slows down and explodes. The sparks fly apart, flash white, change to a color, crackle and go out. |
-| `fireplace` | Two flames grow from the middle of the strip to the ends, with glowing embers at the base. |
-| `raindrops` | Drops fall on dark water. Each drop makes two rings that move out and fade. |
-| `fireflies` | Yellow-green fireflies blink at random. Each blink pushes the clocks of near fireflies, so after about a minute they blink together. Then they move and start again. |
-| `thunderstorm` | Dark clouds. Sometimes lightning flickers through them: 2–5 fast flashes with ragged edges, and the clouds light up. |
-| `meteor shower` | Bright meteors fly over the strip. Their tails break up into sparkles. |
-| `lava lamp` | Soft blobs of wax move slowly, join together and split again. |
-| `pendulum wave` | Each LED is a pendulum with a slightly different length. They make waves, groups and chaos, and after 90 s they are all in step again. |
-| `ocean shore` | Waves roll to the beach at the end of the strip, break into white foam, and the foam flows back. |
-| `cell division` | A reaction–diffusion model: a cell grows and divides again and again until the strip is full. Then all cells but one die, and it starts again. |
+You can write an effect in Python first (`tools/emulator/ledemu/prototypes/`) and see it in the emulator.
+Select it in the **Source** list. When you like it, port it to C++ (see [Add a new effect](#add-a-new-effect)).
+`tools/emulator/compare_prototype.py` shows a prototype and its C++ port side by side, as a time-slice image:
+`python3 compare_prototype.py "my effect" "my effect" 20 compare.png`.
+When the C++ port is good, remove the prototype. `sparkle.py` stays as an example.
 
 ## Add a new effect
-
-All effects are in one file: `lib/effects/src/modes.cpp`. To add an effect, you change only this file.
 
 1. **Make a prototype in Python (optional).** Add a file to `tools/emulator/ledemu/prototypes/`
    and import it in `prototypes/__init__.py`. For an effect that uses only the noise, the main color and the time,
@@ -193,33 +260,42 @@ All effects are in one file: `lib/effects/src/modes.cpp`. To add an effect, you 
        return [hsv(f.hue + f.coarse[i] // 16, 255, 200) for i in range(f.led_count)]
    ```
 
-   For an effect with a state (particles, physics), write a subclass of `Effect` with `start()` and `draw()`.
-   Put the settings to tune in `PARAMS`. See `prototypes/fireworks.py` for an example.
+   For an effect with a state (particles, physics), write a subclass of `Effect` with `start()` and `draw()`,
+   and put the settings to tune in `PARAMS`. See `prototypes/sparkle.py`.
 
-   Run `python3 -m ledemu` and select "my effect" in the **Mode** list.
-   Change the code and run it again until you like the result.
+   Run `python3 -m ledemu` and select "my effect" in the **Source** list.
 
-2. **Write it in C++.** In `lib/effects/src/modes.cpp`, write a render function and add it to `MODES`:
+2. **Write it in C++.** Add a file to `lib/effects/src/modes/` with a render function:
 
    ```cpp
+   #include "kit.h"
+
    void renderMyEffect(const Frame &f, Rgb *out)
    {
        for (uint8_t i = 0; i < f.ledCount; i++)
-           out[i] = hsvToRgb(wrapHue(f.hue + f.coarse[i] / 16), 255, 200);
+           out[i] = hsvToRgb(wrapHue(f.hue + f.coarse[i] / 16), 255, f.params[0]);
    }
-
-   const Mode MODES[] = {
-       ...
-       {"my effect", renderMyEffect},
-   };
    ```
 
-   The web page, the emulator and the settings get the new mode from `MODES`. You do not change other files.
-   The maximum is 8 modes.
+   Then add it to `MODES` at the end of `lib/effects/src/modes.cpp`, with up to 4 settings
+   `{name, min, max, default, decimals}`:
 
-3. **Test it.** Run the tests (see [Tests](#tests)). They check every mode in `MODES`.
-   To keep the exact output of the new effect, you can add a checksum to `test_render_regression`
-   in `test/test_animation/test_main.cpp`.
+   ```cpp
+   void renderMyEffect(const Frame &f, Rgb *out);
+   ...
+   {"my effect", renderMyEffect, {{"brightness", 10, 255, 200, 0}}},
+   ```
+
+   The web page, the emulator and the settings get the new mode and its settings from `MODES`.
+   You do not change other files. The maximum is 16 modes.
+
+   For an effect with a state, see `modes/fireworks.cpp`: keep the state in static arrays,
+   reset it when `f.start` is true, and move it by `f.dtMs`. `modes/kit.h` has integer tools:
+   positions in 1/256 LED, light that adds up, random ranges, sine, flame colors.
+   Use integer maths only: the ESP8266 has no floating-point unit.
+
+3. **Test it.** Run the tests (see [Tests](#tests)). They run every mode in `MODES` with 1, 10 and 99 LEDs
+   and with its settings at the limits.
 
 The Python `Frame` and the C++ `Frame` have the same fields:
 
@@ -229,6 +305,10 @@ The Python `Frame` and the C++ `Frame` have the same fields:
 | `hue` | Main color, 0–1535 (one full turn of the color wheel). It moves slowly to new colors. |
 | `led_count` / `ledCount` | Number of LEDs. |
 | `time_ms` / `timeMs` | Time in milliseconds, for effects that change with time (for example, pulses). |
+| – / `dtMs` | C++ only: time since the previous frame of this mode (0–100 ms). |
+| – / `start` | C++ only: true on the first frame of the mode. Reset the state. |
+| – / `params` | C++ only: the values of the mode settings. |
+| – / `rng` | C++ only: random source. |
 
 ## Tests
 
@@ -284,7 +364,7 @@ Dependabot checks the GitHub Actions and the Python tools in `requirements-dev.t
   It uses integer maths only (Q12 fixed point). The values are 0–4095.
   The effects add two noise layers: coarse (cell size 42 LEDs) and fine (cell size 11 LEDs).
 - **`Animation`** (`animation.*`) moves the noise by *speed × elapsed time*. Then the current mode
-  (`modes.cpp`) changes the noise into colors. `Animation` also moves the main color and switches the modes. The main color moves the shorter way
+  (`modes.cpp`, `modes/`) draws the colors. `Animation` also moves the main color and switches the modes. The main color moves the shorter way
   around the color wheel, with a smooth start and a smooth stop.
 - **`hsvToRgb()`** (`color.*`) changes hue, saturation and brightness into RGB. It uses integers only.
   The hue scale is 0–1535: 6 sectors of 256 steps.
@@ -304,7 +384,8 @@ lib/effects/src/        effect engine, no Arduino dependency
   noise.*                 random source and Perlin noise
   color.*                 HSV to RGB, hue helpers
   settings.*              user settings and their limits
-  modes.*                 the effects: one render function for each mode
+  modes.*                 the mode table with the settings of each mode, and the 3 noise modes
+  modes/                  the effects with a state, one file each; kit.h has integer tools
   animation.*             main color movement, mode switching
 src/                    ESP8266 code
   main.cpp                configuration, setup(), loop(), frame timing

@@ -10,6 +10,13 @@ static long clampLong(long value, long lo, long hi)
     return value;
 }
 
+Settings::Settings()
+{
+    for (uint8_t m = 0; m < MAX_MODES; m++)
+        for (uint8_t i = 0; i < MAX_PARAMS; i++)
+            params[m][i] = m < MODE_COUNT ? MODES[m].params[i].standard : 0;
+}
+
 void Settings::setSpeed(long value)
 {
     speed = (uint16_t)clampLong(value, SPEED_MIN, SPEED_MAX);
@@ -29,5 +36,15 @@ void Settings::setModesMask(long mask)
 {
     const long allModes = (1L << MODE_COUNT) - 1;
     mask = mask > 0 ? (mask & allModes) : 0;
-    modesMask = mask ? (uint8_t)mask : 0x01;
+    modesMask = mask ? (uint16_t)mask : 0x01;
+}
+
+void Settings::setParam(uint8_t mode, uint8_t index, long value)
+{
+    if (mode >= MODE_COUNT || index >= MAX_PARAMS)
+        return;
+    const Param &p = MODES[mode].params[index];
+    if (p.name == nullptr)
+        return;
+    params[mode][index] = (int16_t)clampLong(value, p.min, p.max);
 }

@@ -5,13 +5,33 @@ from __future__ import annotations
 import ctypes
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]  # repository root
 EFFECTS_SRC = ROOT / "lib" / "effects" / "src"
 CAPI = Path(__file__).resolve().parents[1] / "capi.cpp"
 BUILD_DIR = ROOT / "build" / "emulator"
+
+@dataclass
+class Param:
+    """A setting of one mode (Param in modes.h)."""
+
+    name: str
+    min: int
+    max: int
+    standard: int  # default value
+    decimals: int  # only for display: value 25 with 1 decimal shows as 2.5
+
+
+def default_params() -> list[list[int]]:
+    """Default values of all mode settings: [mode][index], MAX_MODES x MAX_PARAMS."""
+    out = [[0] * dll().max_params() for _ in range(dll().max_modes())]
+    for m in range(dll().mode_count()):
+        for i, p in enumerate(mode_params(m)):
+            out[m][i] = p.standard
+    return out
+
 
 @dataclass
 class Settings:
@@ -21,6 +41,7 @@ class Settings:
     color_period_sec: int = 6
     mode_period_sec: int = 10
     modes_mask: int = 0b001
+    params: list[list[int]] = field(default_factory=lambda: default_params())  # [mode][index]
 
 
 def _library_path() -> Path:
@@ -29,13 +50,13 @@ def _library_path() -> Path:
 
 
 def _sources() -> list[Path]:
-    return sorted(EFFECTS_SRC.glob("*.cpp")) + [CAPI]
+    return sorted(EFFECTS_SRC.rglob("*.cpp")) + [CAPI]
 
 
 def build_library(force: bool = False) -> Path:
     """Compile the engine if a source file is newer than the library."""
     lib = _library_path()
-    headers = list(EFFECTS_SRC.glob("*.h"))
+    headers = list(EFFECTS_SRC.rglob("*.h"))
     newest = max(p.stat().st_mtime for p in _sources() + headers)
     if not force and lib.exists() and lib.stat().st_mtime >= newest:
         return lib
@@ -55,13 +76,18 @@ def build_library(force: bool = False) -> Path:
 def _load() -> ctypes.CDLL:
     dll = ctypes.CDLL(str(build_library()))
     p, u8, u16, u32 = ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint16, ctypes.c_uint32
-    u8p, u16p = ctypes.POINTER(u8), ctypes.POINTER(u16)
+    i32 = ctypes.c_int32
+    u8p, u16p, i32p = ctypes.POINTER(u8), ctypes.POINTER(u16), ctypes.POINTER(i32)
     signatures = {
         "anim_new": ([u8, u32, u32], p),
         "anim_free": ([p], None),
-        "anim_update": ([p, u32, u16, u16, u16, u8], None),
+        "anim_update": ([p, u32, i32, i32, i32, i32, i32p], None),
+        "anim_show": ([p, u8], None),
+        "max_modes": ([], u8),
+        "max_params": ([], u8),
+        "mode_param": ([u8, u8, i32p], ctypes.c_char_p),
         "anim_render": ([p, u8p], None),
-        "settings_clamp": ([ctypes.c_int32] * 4 + [u16p], None),
+        "settings_clamp": ([i32, i32, i32, i32, i32p, i32p], None),
         "mode_count": ([], u8),
         "mode_name": ([u8], ctypes.c_char_p),
         "anim_mode": ([p], u8),
@@ -85,16 +111,35 @@ def dll() -> ctypes.CDLL:
     return _dll
 
 
-def clamp_settings(speed: int, color_period_sec: int, mode_period_sec: int,
-                   modes_mask: int) -> Settings:
-    """Settings limited with the firmware rules, as GET /set does on the device."""
-    def i32(v: int) -> int:
-        return max(-2**31, min(2**31 - 1, v))
+def _i32(v: int) -> int:
+    return max(-2**31, min(2**31 - 1, int(v)))
 
-    out = (ctypes.c_uint16 * 4)()
-    dll().settings_clamp(i32(speed), i32(color_period_sec), i32(mode_period_sec),
-                         i32(modes_mask), out)
-    return Settings(*out)
+
+def _params_array(params: list[list[int]]):
+    flat = [_i32(v) for row in params for v in row]
+    return (ctypes.c_int32 * len(flat))(*flat)
+
+
+def clamp_settings(s: Settings) -> Settings:
+    """Settings limited with the firmware rules, as GET /set does on the device."""
+    rows, cols = dll().max_modes(), dll().max_params()
+    out = (ctypes.c_int32 * (4 + rows * cols))()
+    dll().settings_clamp(_i32(s.speed), _i32(s.color_period_sec), _i32(s.mode_period_sec),
+                         _i32(s.modes_mask), _params_array(s.params), out)
+    params = [list(out[4 + m * cols:4 + (m + 1) * cols]) for m in range(rows)]
+    return Settings(out[0], out[1], out[2], out[3], params)
+
+
+def mode_params(m: int) -> list[Param]:
+    """The settings of mode m (Mode::params in modes.cpp)."""
+    out = []
+    values = (ctypes.c_int32 * 4)()
+    for i in range(dll().max_params()):
+        name = dll().mode_param(m, i, values)
+        if name is None:
+            break
+        out.append(Param(name.decode(), *values))
+    return out
 
 
 def mode_names() -> list[str]:
@@ -133,8 +178,13 @@ class Engine:
         self.close()
 
     def update(self, now_ms: int, s: Settings) -> None:
-        self._dll.anim_update(self._handle, now_ms & 0xFFFFFFFF, s.speed,
-                              s.color_period_sec, s.mode_period_sec, s.modes_mask)
+        self._dll.anim_update(self._handle, now_ms & 0xFFFFFFFF, _i32(s.speed),
+                              _i32(s.color_period_sec), _i32(s.mode_period_sec),
+                              _i32(s.modes_mask), _params_array(s.params))
+
+    def show(self, mode: int) -> None:
+        """Start a mode now, like the "show" button on the web page."""
+        self._dll.anim_show(self._handle, mode)
 
     def render(self) -> list[tuple[int, int, int]]:
         """Advance the noise one row and return the colour of every LED."""

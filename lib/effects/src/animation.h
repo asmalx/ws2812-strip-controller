@@ -7,7 +7,7 @@
 
 // Next mode (index in MODES) after 'current' that is enabled in 'mask'. Returns 'current'
 // if it is the only enabled mode, and 0 if the mask is empty.
-uint8_t nextEnabledMode(uint8_t current, uint8_t mask);
+uint8_t nextEnabledMode(uint8_t current, uint16_t mask);
 
 // Smoothstep (3p^2 - 2p^3) in Q16 fixed point: 0..65536 -> 0..65536.
 uint32_t easeInOutQ16(uint32_t p);
@@ -34,6 +34,9 @@ public:
     void update(uint32_t nowMs, const Settings &settings);
     void render(Rgb *out);
 
+    // Start mode m now (the "show" button). The normal mode cycle continues from it.
+    void show(uint8_t m);
+
     uint8_t mode() const { return mode_; } // index in MODES
     uint16_t hue() const { return hue_; }
     uint8_t ledCount() const { return ledCount_; }
@@ -45,7 +48,8 @@ public:
 private:
     void moveNoise(uint32_t nowMs, uint16_t speed);
     void updateHue(uint32_t nowMs, uint32_t periodMs);
-    void updateMode(uint32_t nowMs, uint32_t periodMs, uint8_t mask);
+    void updateMode(uint32_t nowMs, uint32_t periodMs, uint16_t mask);
+    void startMode(uint8_t m);
 
     uint8_t ledCount_;
     Lfsr32 noiseRng_; // must come before the noise generators that use it
@@ -61,7 +65,11 @@ private:
     uint16_t hueTarget_;
     uint32_t hueStartMs_;
 
+    Lfsr32 modeRng_; // random source for the effects (Frame::rng)
     uint8_t mode_ = 0;
+    bool modeStarted_ = true; // the next render() is the first one of this mode
+    int16_t params_[MAX_PARAMS] = {}; // settings of the current mode
+    uint32_t lastRenderMs_;
     uint32_t modeStartMs_;
     uint32_t nowMs_;
     uint32_t moveRemainder_ = 0; // part of a noise step not done yet, see moveNoise()
