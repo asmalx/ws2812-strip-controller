@@ -16,7 +16,15 @@ struct Param
     int16_t max;
     int16_t standard; // default value
     uint8_t decimals;
+    uint8_t flags;    // PARAM_LOG, PARAM_NOISE_SPEED
 };
+
+// Param::flags
+constexpr uint8_t PARAM_LOG = 1;         // wide range: the slider is logarithmic
+constexpr uint8_t PARAM_NOISE_SPEED = 2; // speed of the noise (Frame::coarse, fine), in 1/100 rows/s
+
+// Noise speed of a mode without a PARAM_NOISE_SPEED setting: 5 rows/s.
+constexpr int16_t DEFAULT_NOISE_SPEED = 500;
 
 // Everything a mode gets to draw one frame.
 struct Frame

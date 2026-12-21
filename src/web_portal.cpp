@@ -60,13 +60,11 @@ static void addNumber(String &json, const char *key, long value)
 
 void WebPortal::handleState()
 {
-    // "speed" is in 1/100 rows per second. "mode" is the mode on the strip now.
-    // "modes" lists every mode with its settings; the page makes its controls from it.
+    // "mode" is the mode on the strip now. "modes" lists every mode with its
+    // settings; the page makes its controls from it. "log": logarithmic slider.
     String json;
-    json.reserve(2600);
+    json.reserve(3200);
     json += '{';
-    addNumber(json, "speed", settings_.speed);
-    json += ',';
     addNumber(json, "colorPeriodSec", settings_.colorPeriodSec);
     json += ',';
     addNumber(json, "modePeriodSec", settings_.modePeriodSec);
@@ -93,6 +91,8 @@ void WebPortal::handleState()
             addNumber(json, "decimals", p.decimals);
             json += ',';
             addNumber(json, "value", settings_.params[m][i]);
+            if (p.flags & PARAM_LOG)
+                json += ",\"log\":true";
             json += '}';
         }
         json += "]}";
@@ -103,8 +103,6 @@ void WebPortal::handleState()
 
 void WebPortal::handleSet()
 {
-    if (server_.hasArg("sp"))
-        settings_.setSpeed(server_.arg("sp").toInt());
     if (server_.hasArg("cp"))
         settings_.setColorPeriod(server_.arg("cp").toInt());
     if (server_.hasArg("mp"))

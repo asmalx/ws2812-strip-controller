@@ -9,7 +9,7 @@ import zlib
 from pathlib import Path
 
 from ledemu import PROTOTYPES, Engine, Frame, Settings, mode_names
-from ledemu.engine import hsv_to_rgb
+from ledemu.engine import hsv_to_rgb, mode_params
 from ledemu.__main__ import export
 from ledemu.apng import strip_image, write_apng
 from ledemu.simulation import Simulation
@@ -186,13 +186,25 @@ class WebTest(unittest.TestCase):
 
     def test_state_has_the_firmware_keys(self):
         state = json.loads(state_json(Simulation(5)))
-        self.assertEqual({"speed": 500, "colorPeriodSec": 6, "modePeriodSec": 10, "modesMask": 1, "mode": 0},
+        self.assertEqual({"colorPeriodSec": 6, "modePeriodSec": 10, "modesMask": 1, "mode": 0},
                          {k: v for k, v in state.items() if k != "modes"})
         self.assertEqual(mode_names(), [m["name"] for m in state["modes"]])
-        self.assertEqual([], state["modes"][0]["params"])  # cloud has no settings
+        self.assertEqual({"name": "speed (rows/s)", "min": 1, "max": 5000, "decimals": 2, "value": 500,
+                          "log": True}, state["modes"][0]["params"][0])  # cloud: its own speed
         fireworks = state["modes"][mode_names().index("fireworks")]
         self.assertEqual({"name": "sparks", "min": 3, "max": 30, "decimals": 0, "value": 12},
                          fireworks["params"][1])
+
+    def test_log_slider_scale(self):
+        speed = mode_params(0)[0]  # cloud speed: 1..5000, log
+        self.assertTrue(speed.log)
+        self.assertEqual((0, 1000), speed.slider_range())
+        self.assertEqual((1, 5000), (speed.from_slider(0), speed.from_slider(1000)))
+        self.assertEqual(730, speed.to_slider(500))  # the old default position of the speed slider
+        self.assertEqual("5.00", speed.show(500))
+        gap = mode_params(1)[1]  # bicolor dark gaps: linear
+        self.assertFalse(gap.log)
+        self.assertEqual((0, 2000), gap.slider_range())
 
     def test_set_mode_params_and_show(self):
         sim = Simulation(5)
@@ -208,11 +220,11 @@ class WebTest(unittest.TestCase):
 
     def test_set_uses_the_firmware_limits(self):
         sim = Simulation(5)
-        apply_query(sim, "sp=99999&mask=0")
-        self.assertEqual((5000, 6, 10, 1), (sim.settings.speed, sim.settings.color_period_sec,
+        apply_query(sim, "mode=0&p0=99999&mask=0")
+        self.assertEqual((5000, 6, 10, 1), (sim.settings.params[0][0], sim.settings.color_period_sec,
                                             sim.settings.mode_period_sec, sim.settings.modes_mask))
         apply_query(sim, "cp=abc&mp=20&mask=6")  # bad number -> 0 -> minimum, like toInt()
-        self.assertEqual((5000, 1, 20, 6), (sim.settings.speed, sim.settings.color_period_sec,
+        self.assertEqual((5000, 1, 20, 6), (sim.settings.params[0][0], sim.settings.color_period_sec,
                                             sim.settings.mode_period_sec, sim.settings.modes_mask))
 
     def test_http_round_trip(self):
@@ -220,12 +232,12 @@ class WebTest(unittest.TestCase):
         server = serve(sim, 0)  # port 0: any free port
         try:
             base = f"http://127.0.0.1:{server.server_address[1]}"
-            with urllib.request.urlopen(base + "/set?sp=42&mask=3") as r:
+            with urllib.request.urlopen(base + "/set?mode=0&p0=42&mask=3") as r:
                 self.assertEqual(b"OK", r.read())
             with urllib.request.urlopen(base + "/state") as r:
                 state = json.loads(r.read())
-            self.assertEqual((42, 3), (state["speed"], state["modesMask"]))
-            self.assertEqual(42, sim.settings.speed)
+            self.assertEqual((42, 3), (state["modes"][0]["params"][0]["value"], state["modesMask"]))
+            self.assertEqual(42, sim.settings.params[0][0])
         finally:
             server.shutdown()
             server.server_close()

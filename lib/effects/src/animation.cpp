@@ -45,7 +45,7 @@ Animation::Animation(uint8_t ledCount, uint32_t seed, uint32_t nowMs)
 
 void Animation::update(uint32_t nowMs, const Settings &settings)
 {
-    moveNoise(nowMs, settings.speed);
+    moveNoise(nowMs, noiseSpeed(mode_, settings.params[mode_]));
     nowMs_ = nowMs;
     updateHue(nowMs, (uint32_t)settings.colorPeriodSec * 1000UL);
     updateMode(nowMs, (uint32_t)settings.modePeriodSec * 1000UL, settings.modesMask);
@@ -81,6 +81,14 @@ void Animation::startMode(uint8_t m)
         modeStarted_ = true;
     mode_ = m;
     modeStartMs_ = nowMs_;
+}
+
+int16_t noiseSpeed(uint8_t mode, const int16_t *params)
+{
+    for (uint8_t i = 0; i < MAX_PARAMS; i++)
+        if (MODES[mode].params[i].flags & PARAM_NOISE_SPEED)
+            return params[i];
+    return DEFAULT_NOISE_SPEED;
 }
 
 void Animation::moveNoise(uint32_t nowMs, uint16_t speed)

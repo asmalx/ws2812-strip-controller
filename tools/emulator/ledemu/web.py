@@ -31,17 +31,21 @@ def device_page() -> bytes:
 def state_json(sim: Simulation) -> bytes:
     """The same JSON as WebPortal::handleState() in the firmware."""
     s = sim.settings
-    modes = [{"name": name,
-              "params": [{"name": p.name, "min": p.min, "max": p.max, "decimals": p.decimals,
-                          "value": s.params[m][i]} for i, p in enumerate(mode_params(m))]}
+    def param(p, value: int) -> dict:
+        out = {"name": p.name, "min": p.min, "max": p.max, "decimals": p.decimals, "value": value}
+        if p.log:
+            out["log"] = True
+        return out
+
+    modes = [{"name": name, "params": [param(p, s.params[m][i]) for i, p in enumerate(mode_params(m))]}
              for m, name in enumerate(mode_names())]
-    return json.dumps({"speed": s.speed, "colorPeriodSec": s.color_period_sec,
+    return json.dumps({"colorPeriodSec": s.color_period_sec,
                        "modePeriodSec": s.mode_period_sec, "modesMask": s.modes_mask,
                        "mode": sim.engine.mode, "modes": modes}, separators=(",", ":")).encode()
 
 
 def apply_query(sim: Simulation, query: str) -> None:
-    """Apply /set like WebPortal::handleSet(): sp, cp, mp, mask, mode + p0..p3, show.
+    """Apply /set like WebPortal::handleSet(): cp, mp, mask, mode + p0..p3, show.
     Missing keys stay."""
     args = {k: v[0] for k, v in parse_qs(query).items()}
 
@@ -64,7 +68,7 @@ def apply_query(sim: Simulation, query: str) -> None:
         mask |= 1 << show
         sim.show_request = show
     sim.settings = clamp_settings(dataclasses.replace(
-        s, speed=number("sp", s.speed), color_period_sec=number("cp", s.color_period_sec),
+        s, color_period_sec=number("cp", s.color_period_sec),
         mode_period_sec=number("mp", s.mode_period_sec), modes_mask=mask, params=params))
 
 

@@ -8,23 +8,27 @@ void tearDown() {}
 void test_defaults()
 {
     Settings s;
-    TEST_ASSERT_EQUAL_UINT16(500, s.speed);
     TEST_ASSERT_EQUAL_UINT16(6, s.colorPeriodSec);
     TEST_ASSERT_EQUAL_UINT16(10, s.modePeriodSec);
     TEST_ASSERT_EQUAL_UINT8(1, s.modesMask);
 }
 
-void test_speed_is_clamped()
+void test_noise_speed_is_a_mode_setting()
 {
+    // Each noise mode has its own speed: setting 0, 0.01..50 rows/s, default 5.
     Settings s;
-    s.setSpeed(0);
-    TEST_ASSERT_EQUAL_UINT16(1, s.speed);
-    s.setSpeed(60);
-    TEST_ASSERT_EQUAL_UINT16(60, s.speed);
-    s.setSpeed(100000);
-    TEST_ASSERT_EQUAL_UINT16(5000, s.speed);
-    s.setSpeed(-7);
-    TEST_ASSERT_EQUAL_UINT16(1, s.speed);
+    for (uint8_t m = 0; m < 3; m++)
+    {
+        const Param &p = MODES[m].params[0];
+        TEST_ASSERT_TRUE(p.flags & PARAM_NOISE_SPEED);
+        TEST_ASSERT_TRUE(p.flags & PARAM_LOG);
+        TEST_ASSERT_EQUAL_INT16(500, s.params[m][0]);
+    }
+    s.setParam(0, 0, 0);
+    TEST_ASSERT_EQUAL_INT16(1, s.params[0][0]);
+    s.setParam(0, 0, 100000);
+    TEST_ASSERT_EQUAL_INT16(5000, s.params[0][0]);
+    TEST_ASSERT_EQUAL_INT16(500, s.params[1][0]); // the other modes do not change
 }
 
 void test_periods_are_clamped()
@@ -78,7 +82,7 @@ void test_unknown_params_are_ignored()
     const Settings before = s;
     s.setParam(MODE_COUNT, 0, 5);
     s.setParam(0, MAX_PARAMS, 5);
-    s.setParam(0, 0, 5); // "cloud" has no settings
+    s.setParam(0, 3, 5); // "cloud" has 2 settings only
     TEST_ASSERT_EQUAL_MEMORY(&before, &s, sizeof(Settings));
 }
 
@@ -86,7 +90,7 @@ int main()
 {
     UNITY_BEGIN();
     RUN_TEST(test_defaults);
-    RUN_TEST(test_speed_is_clamped);
+    RUN_TEST(test_noise_speed_is_a_mode_setting);
     RUN_TEST(test_periods_are_clamped);
     RUN_TEST(test_modes_mask_never_empty);
     RUN_TEST(test_mode_params_have_defaults_and_limits);

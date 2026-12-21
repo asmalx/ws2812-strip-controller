@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from .engine import mode_names
+from .engine import PARAM_NOISE_SPEED, mode_names, mode_params
 from .modes import PROTOTYPES
 from .apng import strip_image, write_apng
 from .simulation import FRAME_RATE_HZ, Simulation
@@ -14,7 +14,7 @@ def _parse(names: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="ledemu", description="WS2812 effect emulator")
     p.add_argument("--leds", type=int, default=99, help="number of LEDs (1..255)")
     p.add_argument("--seed", type=int, default=21, help="random seed (the firmware uses 21)")
-    p.add_argument("--speed", type=float, default=5, help="noise movement, rows per second (0.01..50)")
+    p.add_argument("--speed", type=float, default=5, help="noise movement of the modes with a speed setting, rows per second (0.01..50)")
     p.add_argument("--color-period", type=int, default=6, help="colour change time, seconds")
     p.add_argument("--mode-period", type=int, default=10, help="time per mode, seconds")
     p.add_argument("--modes", default="cloud",
@@ -46,7 +46,10 @@ def main() -> None:
     args = _parse(names)
     sim = Simulation(args.leds, args.seed)
     s = sim.settings
-    s.speed = round(args.speed * 100)
+    for m in range(len(names)):  # --speed sets every noise speed setting
+        for i, p in enumerate(mode_params(m)):
+            if p.flags & PARAM_NOISE_SPEED:
+                s.params[m][i] = round(args.speed * 100)
     s.color_period_sec = args.color_period
     s.mode_period_sec = args.mode_period
     try:

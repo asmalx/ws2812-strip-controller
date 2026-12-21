@@ -261,7 +261,7 @@ static void rowsAfter(Animation &a, uint16_t *coarse)
 void test_noise_position_depends_on_time_only()
 {
     Settings s;
-    s.setSpeed(137);
+    s.setParam(0, 0, 137); // cloud speed
     Animation often(LEDS, 6, 0), once(LEDS, 6, 0);
     for (uint32_t t = 0; t <= 59997; t += 7) // updates at any rate
         often.update(t, s);
@@ -278,7 +278,7 @@ void test_long_stop_does_not_jump()
 {
     // After a stop of 1 hour, the noise moves as for 1 second only.
     Settings s;
-    s.setSpeed(Settings::SPEED_MAX);
+    s.setParam(0, 0, 5000); // cloud speed, max
     Animation stopped(LEDS, 6, 0), normal(LEDS, 6, 0);
     stopped.update(3600000, s);
     normal.update(1000, s);
@@ -286,6 +286,25 @@ void test_long_stop_does_not_jump()
     rowsAfter(stopped, a);
     rowsAfter(normal, b);
     TEST_ASSERT_EQUAL_UINT16_ARRAY(b, a, LEDS);
+}
+
+void test_noise_speed_comes_from_the_mode()
+{
+    Settings s;
+    s.setParam(0, 0, 1234);
+    TEST_ASSERT_EQUAL_INT16(1234, noiseSpeed(0, s.params[0]));
+    TEST_ASSERT_EQUAL_INT16(DEFAULT_NOISE_SPEED, noiseSpeed(3, s.params[3])); // fireworks: no speed setting
+
+    // A slower cloud moves the noise less.
+    Settings slow;
+    slow.setParam(0, 0, 100);
+    Animation fast(LEDS, 6, 0), slowAnim(LEDS, 6, 0);
+    fast.update(1000, s);
+    slowAnim.update(1000, slow);
+    uint16_t a[LEDS], b[LEDS];
+    rowsAfter(fast, a);
+    rowsAfter(slowAnim, b);
+    TEST_ASSERT_FALSE(memcmp(a, b, sizeof(a)) == 0);
 }
 
 void test_show_starts_a_mode_at_once()
@@ -336,6 +355,7 @@ int main()
     RUN_TEST(test_rows_are_exposed_for_prototyping);
     RUN_TEST(test_noise_position_depends_on_time_only);
     RUN_TEST(test_long_stop_does_not_jump);
+    RUN_TEST(test_noise_speed_comes_from_the_mode);
     RUN_TEST(test_show_starts_a_mode_at_once);
     RUN_TEST(test_render_clears_the_strip_first);
     return UNITY_END();

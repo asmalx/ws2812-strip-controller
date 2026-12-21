@@ -96,10 +96,13 @@ The firmware file is `.pio/build/esp8266/firmware.bin`.
 
 | Setting | Range | Default | What it does |
 |---------|-------|---------|--------------|
-| Speed | 0.01–50 rows/s | 5 rows/s | How fast the pattern moves along the strip. The slider is logarithmic, so you can set very slow speeds. The strip always shows 50 frames per second, so slow movement is smooth. |
 | Color change time | 1–1800 s | 6 s | Time for the main color to move to the next random color. |
 | Mode time | 1–3600 s | 10 s | Time that each checked mode stays on. Then the next checked mode starts. |
-| Modes | one card for each mode | mode 1 | The checkbox puts the mode in the cycle. One mode always stays checked. **Show** starts the mode now. Open the card to change the settings of the mode. The mode on the strip has a green *now* mark. |
+| Modes | one card for each mode | mode 1 | The checkbox puts the mode in the cycle. One mode always stays checked. **Show** starts the mode now. Open the card to change the settings of the mode (see [Effects](#effects)). The mode on the strip has a green *now* mark. |
+
+Each mode has its own settings. For example, each noise mode has its own speed: 0.01–50 rows/s, default 5 rows/s.
+The speed slider is logarithmic, so you can set very slow speeds. The strip always shows 50 frames per second,
+so slow movement is smooth.
 
 The settings are in RAM only. They go back to the defaults when the power goes off.
 
@@ -109,7 +112,7 @@ The settings are in RAM only. They go back to the defaults when the power goes o
 |---------|--------|
 | `GET /` | The settings page. |
 | `GET /state` | The settings as JSON (see below). |
-| `GET /set?sp=&cp=&mp=&mask=` | Changes the settings that you send: `sp` speed (1–5000, in 1/100 rows per second), `cp` color change time, `mp` mode time, `mask` modes in the cycle. |
+| `GET /set?cp=&mp=&mask=` | Changes the settings that you send: `cp` color change time, `mp` mode time, `mask` modes in the cycle. |
 | `GET /set?mode=N&p0=&p1=&p2=&p3=` | Changes the settings of mode N (0 = first mode). `p0` is its first setting. |
 | `GET /set?show=N` | Starts mode N now and puts it in the cycle. |
 
@@ -119,27 +122,31 @@ Values outside the range change to the nearest limit. Unknown modes and settings
 `/state` example (shortened):
 
 ```json
-{"speed":500,"colorPeriodSec":6,"modePeriodSec":10,"modesMask":1,"mode":0,
+{"colorPeriodSec":6,"modePeriodSec":10,"modesMask":1,"mode":0,
  "modes":[{"name":"cloud","params":[]},
           {"name":"fireworks","params":[{"name":"sparks","min":3,"max":30,"decimals":0,"value":12}, ...]}, ...]}
 ```
 
-`speed` is in 1/100 rows per second (500 = 5 rows/s). `mode` is the mode on the strip now.
+`mode` is the mode on the strip now. `"log":true` marks a setting with a wide range: the page shows a logarithmic slider for it.
+A speed of the noise is in 1/100 rows per second (500 = 5 rows/s).
 A setting value is an integer; `decimals` only changes how the page shows it (value 22 with 1 decimal is 2.2).
 
 ## Effects
 
 All effects use one main color. This color moves slowly to a new random color (see *Color change time*).
 
-**1. `cloud`**: Bright, fully saturated colors near the main color (about ±47°). They move along the strip.
+**1. `cloud`**: Bright, fully saturated colors near the main color. They move along the strip.
+Settings: speed, color spread (±5–180°, default ±47°).
 
 ![The cloud effect](docs/mode-cloud.png)
 
 **2. `bicolor`**: The main color and its opposite color. Dark gaps separate them.
+Settings: speed, dark gaps (0–2000, default 100; higher = wider gaps).
 
 ![The bicolor effect](docs/mode-bicolor.png)
 
 **3. `saturation`**: The main color only. Some areas are pale or almost white.
+Settings: speed, color (25–400 %, default 100 %; lower = more pale areas).
 
 ![The saturation effect](docs/mode-saturation.png)
 
@@ -152,7 +159,7 @@ Their settings are on the mode cards of the settings page.
 | 5 | `fireplace` | Two flames grow from glowing embers in the middle of the strip to the ends. | cooling, sparking |
 | 6 | `raindrops` | Drops fall on dark water. Each drop makes two rings that move out and fade. | drops per second, ring speed, ring life |
 | 7 | `fireflies` | Yellow-green fireflies blink at random. Each blink pushes the clocks of near fireflies, so after about a minute they blink together. Then they move and start again. | coupling, reach, round |
-| 8 | `thunderstorm` | Dark clouds. Sometimes lightning flickers through them: 2–5 fast flashes with ragged edges, and the clouds light up. | strike gap, afterglow |
+| 8 | `thunderstorm` | Dark clouds. Sometimes lightning flickers through them: 2–5 fast flashes with ragged edges, and the clouds light up. | strike gap, afterglow, cloud speed |
 | 9 | `meteors` | Bright meteors fly over the strip. Their tails break up into sparkles. | meteors per second, max speed |
 | 10 | `lava lamp` | Soft blobs of wax move slowly, join together and split again. | speed |
 | 11 | `pendulum wave` | Each LED is a pendulum with a slightly different length. They make waves, groups and chaos, and after one cycle they are all in step again. | cycle, first swings |
@@ -278,13 +285,16 @@ When the C++ port is good, remove the prototype. `sparkle.py` stays as an exampl
    ```
 
    Then add it to `MODES` at the end of `lib/effects/src/modes.cpp`, with up to 4 settings
-   `{name, min, max, default, decimals}`:
+   `{name, min, max, default, decimals, flags}` (`flags` is optional):
 
    ```cpp
    void renderMyEffect(const Frame &f, Rgb *out);
    ...
    {"my effect", renderMyEffect, {{"brightness", 10, 255, 200, 0}}},
    ```
+
+   Flags: `PARAM_LOG` gives a logarithmic slider (for a wide range). `PARAM_NOISE_SPEED` makes the setting
+   the speed of the noise in `f.coarse` and `f.fine` (1/100 rows/s). Without it, the noise moves at 5 rows/s.
 
    The web page, the emulator and the settings get the new mode and its settings from `MODES`.
    You do not change other files. The maximum is 16 modes.
@@ -363,7 +373,8 @@ Dependabot checks the GitHub Actions and the Python tools in `requirements-dev.t
   A smoothstep "fade" curve removes the corners at cell borders, so the movement does not jerk.
   It uses integer maths only (Q12 fixed point). The values are 0–4095.
   The effects add two noise layers: coarse (cell size 42 LEDs) and fine (cell size 11 LEDs).
-- **`Animation`** (`animation.*`) moves the noise by *speed × elapsed time*. Then the current mode
+- **`Animation`** (`animation.*`) moves the noise by *speed × elapsed time*. The speed is the setting
+  of the current mode with the flag `PARAM_NOISE_SPEED`, or 5 rows/s if the mode has none. Then the current mode
   (`modes.cpp`, `modes/`) draws the colors. `Animation` also moves the main color and switches the modes. The main color moves the shorter way
   around the color wheel, with a smooth start and a smooth stop.
 - **`hsvToRgb()`** (`color.*`) changes hue, saturation and brightness into RGB. It uses integers only.
