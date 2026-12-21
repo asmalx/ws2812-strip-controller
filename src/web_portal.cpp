@@ -42,24 +42,60 @@ void WebPortal::handle()
     server_.handleClient();
 }
 
+int WebPortal::takeShowRequest()
+{
+    const int request = showRequest_;
+    showRequest_ = -1;
+    return request;
+}
+
+// Add "key":value to a JSON object.
+static void addNumber(String &json, const char *key, long value)
+{
+    json += '"';
+    json += key;
+    json += "\":";
+    json += value;
+}
+
 void WebPortal::handleState()
 {
-    // "speed" is in 1/100 rows per second. "modes" lists the mode names;
-    // the page makes one checkbox per name.
+    // "speed" is in 1/100 rows per second. "mode" is the mode on the strip now.
+    // "modes" lists every mode with its settings; the page makes its controls from it.
     String json;
-    json.reserve(160);
-    json += "{\"speed\":" + String(settings_.speed);
-    json += ",\"colorPeriodSec\":" + String(settings_.colorPeriodSec);
-    json += ",\"modePeriodSec\":" + String(settings_.modePeriodSec);
-    json += ",\"modesMask\":" + String(settings_.modesMask);
+    json.reserve(2600);
+    json += '{';
+    addNumber(json, "speed", settings_.speed);
+    json += ',';
+    addNumber(json, "colorPeriodSec", settings_.colorPeriodSec);
+    json += ',';
+    addNumber(json, "modePeriodSec", settings_.modePeriodSec);
+    json += ',';
+    addNumber(json, "modesMask", settings_.modesMask);
+    json += ',';
+    addNumber(json, "mode", currentMode_);
     json += ",\"modes\":[";
-    for (uint8_t i = 0; i < MODE_COUNT; i++)
+    for (uint8_t m = 0; m < MODE_COUNT; m++)
     {
-        if (i > 0)
+        json += m ? ",{\"name\":\"" : "{\"name\":\"";
+        json += MODES[m].name;
+        json += "\",\"params\":[";
+        for (uint8_t i = 0; i < MAX_PARAMS && MODES[m].params[i].name; i++)
+        {
+            const Param &p = MODES[m].params[i];
+            json += i ? ",{\"name\":\"" : "{\"name\":\"";
+            json += p.name;
+            json += "\",";
+            addNumber(json, "min", p.min);
             json += ',';
-        json += '"';
-        json += MODES[i].name;
-        json += '"';
+            addNumber(json, "max", p.max);
+            json += ',';
+            addNumber(json, "decimals", p.decimals);
+            json += ',';
+            addNumber(json, "value", settings_.params[m][i]);
+            json += '}';
+        }
+        json += "]}";
     }
     json += "]}";
     server_.send(200, "application/json", json);
@@ -75,6 +111,27 @@ void WebPortal::handleSet()
         settings_.setModePeriod(server_.arg("mp").toInt());
     if (server_.hasArg("mask"))
         settings_.setModesMask(server_.arg("mask").toInt());
+
+    // Mode settings: mode=N&p0=..&p1=..
+    if (server_.hasArg("mode"))
+    {
+        const long mode = server_.arg("mode").toInt();
+        const char *keys[MAX_PARAMS] = {"p0", "p1", "p2", "p3"};
+        for (uint8_t i = 0; i < MAX_PARAMS; i++)
+            if (mode >= 0 && mode < MODE_COUNT && server_.hasArg(keys[i]))
+                settings_.setParam((uint8_t)mode, i, server_.arg(keys[i]).toInt());
+    }
+
+    // show=N: show mode N now. It is also enabled, so that it stays on.
+    if (server_.hasArg("show"))
+    {
+        const long mode = server_.arg("show").toInt();
+        if (mode >= 0 && mode < MODE_COUNT)
+        {
+            settings_.setModesMask(settings_.modesMask | (1L << mode));
+            showRequest_ = (int)mode;
+        }
+    }
     server_.send(200, "text/plain", "OK");
 }
 

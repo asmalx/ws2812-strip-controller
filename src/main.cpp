@@ -64,6 +64,10 @@ void loop()
     if ((int32_t)(nowUs - nextFrameUs) >= 0)
         nextFrameUs = nowUs + FRAME_US;
 
+    const int show = portal.takeShowRequest();
+    if (show >= 0)
+        animation->show((uint8_t)show);
     animation->update(millis(), portal.settings());
+    portal.setCurrentMode(animation->mode());
     showFrame();
 }

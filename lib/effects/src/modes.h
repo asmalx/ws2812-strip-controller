@@ -1,6 +1,22 @@
 #pragma once
 #include <stdint.h>
 #include "color.h"
+#include "noise.h"
+
+constexpr uint8_t MAX_MODES = 16; // Settings::modesMask has 16 bits
+constexpr uint8_t MAX_PARAMS = 4; // settings of one mode
+
+// A setting of one mode, shown as a slider on the web page.
+// The value is an integer; 'decimals' only changes how it is shown
+// (decimals = 1: value 25 shows as 2.5).
+struct Param
+{
+    const char *name; // nullptr = no more settings
+    int16_t min;
+    int16_t max;
+    int16_t standard; // default value
+    uint8_t decimals;
+};
 
 // Everything a mode gets to draw one frame.
 struct Frame
@@ -10,15 +26,20 @@ struct Frame
     const uint16_t *fine;   // small noise details, 0..4095 per LED
     uint16_t hue;           // theme hue, 0..1535; it moves slowly to new colours
     uint32_t timeMs;        // time of the last Animation::update()
+    uint16_t dtMs;          // time since the previous frame of this mode (0..100)
+    bool start;             // first frame since the mode started: reset the state
+    const int16_t *params;  // values of the mode settings, in the order of Mode::params
+    Lfsr32 *rng;            // random source for effects
 };
 
-// A mode writes frame.ledCount colours to 'out'.
+// A mode writes frame.ledCount colours to 'out'. 'out' is black at the start.
 struct Mode
 {
     const char *name; // short name, shown on the web page and in the emulator
     void (*render)(const Frame &frame, Rgb *out);
+    Param params[MAX_PARAMS];
 };
 
-// All modes, in the order of the web page. To add a mode, edit modes.cpp only.
+// All modes, in the order of the web page. To add a mode, see modes.cpp.
 extern const Mode MODES[];
 extern const uint8_t MODE_COUNT;

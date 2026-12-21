@@ -1,6 +1,7 @@
 #include "animation.h"
+#include <string.h>
 
-uint8_t nextEnabledMode(uint8_t current, uint8_t mask)
+uint8_t nextEnabledMode(uint8_t current, uint16_t mask)
 {
     for (uint8_t i = 1; i <= MODE_COUNT; i++)
     {
@@ -31,6 +32,8 @@ Animation::Animation(uint8_t ledCount, uint32_t seed, uint32_t nowMs)
       hueRng_(~seed),
       coarse_(noiseRng_, ledCount, COARSE_CELL),
       fine_(noiseRng_, ledCount, FINE_CELL),
+      modeRng_(seed ^ 0xA5A5A5A5u),
+      lastRenderMs_(nowMs),
       modeStartMs_(nowMs),
       nowMs_(nowMs)
 {
@@ -46,6 +49,7 @@ void Animation::update(uint32_t nowMs, const Settings &settings)
     nowMs_ = nowMs;
     updateHue(nowMs, (uint32_t)settings.colorPeriodSec * 1000UL);
     updateMode(nowMs, (uint32_t)settings.modePeriodSec * 1000UL, settings.modesMask);
+    memcpy(params_, settings.params[mode_], sizeof(params_));
 }
 
 void Animation::render(Rgb *out)
@@ -53,8 +57,30 @@ void Animation::render(Rgb *out)
     coarse_.row(coarseRow_);
     fine_.row(fineRow_);
 
-    const Frame frame{ledCount_, coarseRow_, fineRow_, hue_, nowMs_};
+    uint32_t dtMs = modeStarted_ ? 0 : nowMs_ - lastRenderMs_;
+    if (dtMs > 100) // after a stop, continue; do not jump
+        dtMs = 100;
+    lastRenderMs_ = nowMs_;
+
+    const Frame frame{ledCount_, coarseRow_, fineRow_, hue_, nowMs_,
+                      (uint16_t)dtMs, modeStarted_, params_, &modeRng_};
+    modeStarted_ = false;
+    memset(out, 0, sizeof(Rgb) * ledCount_);
     MODES[mode_].render(frame, out);
+}
+
+void Animation::show(uint8_t m)
+{
+    if (m < MODE_COUNT)
+        startMode(m);
+}
+
+void Animation::startMode(uint8_t m)
+{
+    if (m != mode_)
+        modeStarted_ = true;
+    mode_ = m;
+    modeStartMs_ = nowMs_;
 }
 
 void Animation::moveNoise(uint32_t nowMs, uint16_t speed)
@@ -95,7 +121,7 @@ void Animation::updateHue(uint32_t nowMs, uint32_t periodMs)
     hue_ = wrapHue((int32_t)hueFrom_ + (int32_t)offset);
 }
 
-void Animation::updateMode(uint32_t nowMs, uint32_t periodMs, uint8_t mask)
+void Animation::updateMode(uint32_t nowMs, uint32_t periodMs, uint16_t mask)
 {
     if (periodMs < 1000UL)
         periodMs = 1000UL;
@@ -103,8 +129,5 @@ void Animation::updateMode(uint32_t nowMs, uint32_t periodMs, uint8_t mask)
     // Leave a mode at once when it is disabled; otherwise after one period.
     const bool disabled = (mask & (1u << mode_)) == 0;
     if (disabled || nowMs - modeStartMs_ >= periodMs)
-    {
-        mode_ = nextEnabledMode(mode_, mask);
-        modeStartMs_ = nowMs;
-    }
+        startMode(nextEnabledMode(mode_, mask));
 }
