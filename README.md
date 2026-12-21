@@ -246,6 +246,21 @@ Select it in the **Source** list. When you like it, port it to C++ (see [Add a n
 `python3 compare_prototype.py "my effect" "my effect" 20 compare.png`.
 When the C++ port is good, remove the prototype. `sparkle.py` stays as an example.
 
+Prototypes to try now (not in the firmware yet):
+
+| Prototype | What you see | Settings |
+|-----------|--------------|----------|
+| `bouncing balls` | Balls fall to LED 0, bounce lower each time, and get a new kick. | balls, gravity, bounce |
+| `popcorn` | Kernels pop up from a hot pan at LED 0, fall back and bounce once. | rate, gravity, height |
+| `aurora` | Soft green and violet curtains move slowly and shimmer. | curtains, drift, shimmer |
+| `candles` | A row of candles that flicker; sometimes a draft moves all flames. | candles, flicker, drafts |
+| `twinkle lights` | Holiday lights that fade in and out, each with its own rhythm. | density, speed, colors |
+| `drip` | A drop grows at the top, falls, and splashes at the bottom. | grow, gravity, splash |
+| `heartbeat` | "Lub-dub": red pulses move from the middle to the ends. | BPM, spread, color |
+| `sand pile` | Grains fall and stack in coloured layers; when full, the sand runs out. | rate, gravity, layer |
+| `cellular automaton` | Each LED is a cell of an elementary cellular automaton (rule 30, 90, 110, 184, ...). | rule, steps |
+| `day and night` | Night with stars, sunrise from LED 0, day, sunset. | cycle, stars |
+
 ## Add a new effect
 
 1. **Make a prototype in Python (optional).** Add a file to `tools/emulator/ledemu/prototypes/`
