@@ -18,30 +18,62 @@ uint8_t Lfsr32::nextByte()
     return x;
 }
 
+namespace
+{
+// Dot product of a unit gradient (direction 0..3: down, left, right, up) and (dx, dy).
+int32_t dot(uint8_t direction, int32_t dx, int32_t dy)
+{
+    switch (direction)
+    {
+    case 0: return -dy;
+    case 1: return -dx;
+    case 2: return dx;
+    default: return dy;
+    }
+}
+
+// a + (b - a) * t, with t in Q12 (0..4096). The values stay below 2^13,
+// so the product fits in 32 bits.
+int32_t lerp(int32_t a, int32_t b, int32_t t)
+{
+    return a + (((b - a) * t) >> 12);
+}
+} // namespace
+
 PerlinNoise::PerlinNoise(Lfsr32 &rng, uint8_t width, uint8_t cellSize)
     : rng_(rng),
       width_(width),
       cellSize_(cellSize < 2 ? 2 : cellSize),
-      nodeCount_((uint8_t)(width_ / cellSize_ + 2)),
-      gradientLength_((1 << 15) / cellSize_)
+      nodeCount_((uint8_t)(width_ / cellSize_ + 2))
 {
     shiftNodes();
     shiftNodes();
 }
 
-void PerlinNoise::nextRow(uint16_t *out)
+void PerlinNoise::advance(uint32_t q8Rows)
 {
-    // Past the top of the cell: move one cell up. y = 0 of the new cell is
-    // the same row as y = cellSize of the old one, so continue from y = 1.
-    if (y_ > cellSize_)
+    yQ8_ += q8Rows;
+    const uint32_t cellQ8 = (uint32_t)cellSize_ * 256;
+    while (yQ8_ >= cellQ8)
     {
         shiftNodes();
-        y_ = 1;
+        yQ8_ -= cellQ8;
     }
+}
 
+void PerlinNoise::row(uint16_t *out) const
+{
+    const int32_t v = (int32_t)((yQ8_ << 4) / cellSize_); // Q8 rows -> Q12 cells
+    uint8_t x = 0, cell = 0;
     for (uint8_t i = 0; i < width_; i++)
-        out[i] = valueAt(i % cellSize_, y_, i / cellSize_);
-    y_++;
+    {
+        out[i] = valueAt(((int32_t)x << 12) / cellSize_, v, cell);
+        if (++x == cellSize_)
+        {
+            x = 0;
+            cell++;
+        }
+    }
 }
 
 void PerlinNoise::shiftNodes()
@@ -53,35 +85,21 @@ void PerlinNoise::shiftNodes()
     }
 }
 
-// Dot product of a gradient (direction 0..3: down, left, right, up) and (dx, dy).
-int32_t PerlinNoise::dot(uint8_t direction, int32_t dx, int32_t dy) const
+uint16_t PerlinNoise::valueAt(int32_t u, int32_t v, uint8_t cell) const
 {
-    switch (direction)
-    {
-    case 0: return -dy * gradientLength_;
-    case 1: return -dx * gradientLength_;
-    case 2: return dx * gradientLength_;
-    default: return dy * gradientLength_;
-    }
-}
-
-uint16_t PerlinNoise::valueAt(uint8_t x, uint8_t y, uint8_t cell) const
-{
-    const int32_t n = cellSize_;
-
-    // Dot products: corner gradient . (point - corner).
-    const int32_t bottom0 = dot(a0_[cell], x, y);
-    const int32_t bottom1 = dot(a0_[cell + 1], x - n, y);
-    const int32_t top0 = dot(a1_[cell], x, y - n);
-    const int32_t top1 = dot(a1_[cell + 1], x - n, y - n);
+    // Dot products: corner gradient . (point - corner). Each is -ONE..ONE.
+    const int32_t bottom0 = dot(a0_[cell], u, v);
+    const int32_t bottom1 = dot(a0_[cell + 1], u - ONE, v);
+    const int32_t top0 = dot(a1_[cell], u, v - ONE);
+    const int32_t top1 = dot(a1_[cell + 1], u - ONE, v - ONE);
 
     // Interpolate along X, then along Y.
-    const int32_t bottom = bottom0 * (n - x) + bottom1 * x;
-    const int32_t top = top0 * (n - x) + top1 * x;
-    const int32_t c = (bottom * (n - y) + top * y) / n / n;
+    const int32_t bottom = lerp(bottom0, bottom1, u);
+    const int32_t top = lerp(top0, top1, u);
+    const int32_t c = lerp(bottom, top, v);
 
-    // c is about +-(9 * 2048): shift and scale into 0..4095.
-    int32_t out = (c + 9 * 2047) / 9;
+    // c is about -ONE/2..ONE/2 in practice: scale by 8/9 (3641/4096) and centre on 2047.
+    int32_t out = 2047 + ((c * 3641) >> 12);
     if (out < 0)
         out = 0;
     if (out > 4095)

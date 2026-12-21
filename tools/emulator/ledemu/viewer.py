@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 import tkinter as tk
 from tkinter import ttk
@@ -14,6 +15,15 @@ LED_PX = 10   # size of one LED on screen
 GAP_PX = 2    # space between two LEDs
 TICK_MS = 16  # screen refresh (about 60 Hz)
 FIRMWARE = "firmware modes"
+SPEED_MAX = 5000  # the same log scale as the slider on the device page
+
+
+def slider_to_speed(pos: float) -> int:
+    return round(SPEED_MAX ** (pos / 1000))
+
+
+def speed_to_slider(speed: int) -> int:
+    return round(1000 * math.log(speed) / math.log(SPEED_MAX))
 
 
 def _hex(c: tuple[int, int, int]) -> str:
@@ -41,6 +51,7 @@ class Viewer:
         self.status = ttk.Label(root, font=("TkFixedFont", 10))
         self.status.pack(anchor="w", padx=8, pady=(0, 8))
         root.bind("<space>", lambda _e: self.toggle_pause())
+        self.speed_text.set(f"{sim.settings.speed / 100:.2f}")
         root.after(TICK_MS, self.tick)
 
     # ---- controls -------------------------------------------------------
@@ -49,22 +60,24 @@ class Viewer:
         box = ttk.Frame(self.root)
         box.pack(fill="x", padx=8)
         self.vars = {
-            "frame_rate_hz": tk.IntVar(value=s.frame_rate_hz),
+            "speed": tk.IntVar(value=speed_to_slider(s.speed)),
             "color_period_sec": tk.IntVar(value=s.color_period_sec),
             "mode_period_sec": tk.IntVar(value=s.mode_period_sec),
             "time_scale": tk.DoubleVar(value=1.0),
         }
         sliders = [
-            ("Speed (frames/s)", "frame_rate_hz", 5, 255),
+            ("Speed (rows/s)", "speed", 0, 1000),
             ("Color change time (s)", "color_period_sec", 1, 1800),
             ("Mode time (s)", "mode_period_sec", 1, 3600),
             ("Time scale (x)", "time_scale", 0.1, 50),
         ]
+        self.speed_text = tk.StringVar()
         for row, (label, key, lo, hi) in enumerate(sliders):
             ttk.Label(box, text=label).grid(row=row, column=0, sticky="w")
             ttk.Scale(box, from_=lo, to=hi, variable=self.vars[key], length=320,
                       command=lambda _v: self.apply()).grid(row=row, column=1, sticky="we")
-            ttk.Label(box, textvariable=self.vars[key], width=6).grid(row=row, column=2)
+            value = self.speed_text if key == "speed" else self.vars[key]
+            ttk.Label(box, textvariable=value, width=6).grid(row=row, column=2)
 
         modes = ttk.Frame(box)
         modes.grid(row=len(sliders), column=0, columnspan=3, sticky="w", pady=4)
@@ -84,7 +97,8 @@ class Viewer:
 
     def apply(self) -> None:
         s = self.sim.settings
-        s.frame_rate_hz = int(float(self.vars["frame_rate_hz"].get()))
+        s.speed = slider_to_speed(float(self.vars["speed"].get()))
+        self.speed_text.set(f"{s.speed / 100:.2f}")
         s.color_period_sec = int(float(self.vars["color_period_sec"].get()))
         s.mode_period_sec = int(float(self.vars["mode_period_sec"].get()))
         mask = sum(1 << i for i, v in enumerate(self.mode_vars) if v.get())

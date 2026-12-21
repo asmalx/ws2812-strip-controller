@@ -96,7 +96,7 @@ The firmware file is `.pio/build/esp8266/firmware.bin`.
 
 | Setting | Range | Default | What it does |
 |---------|-------|---------|--------------|
-| Speed | 5–255 | 5 | Frames per second. Each frame moves the pattern by one step. A higher value gives faster movement. |
+| Speed | 0.01–50 rows/s | 5 rows/s | How fast the pattern moves along the strip. The slider is logarithmic, so you can set very slow speeds. The strip always shows 50 frames per second, so slow movement is smooth. |
 | Color change time | 1–1800 s | 6 s | Time for the main color to move to the next random color. |
 | Mode time | 1–3600 s | 10 s | Time that each enabled effect stays on. Then the next enabled effect starts. |
 | Modes | one checkbox for each mode | mode 1 | The effects in the cycle. One effect always stays enabled. |
@@ -108,8 +108,8 @@ The settings are in RAM only. They go back to the defaults when the power goes o
 | Request | Result |
 |---------|--------|
 | `GET /` | The settings page. |
-| `GET /state` | The settings as JSON, for example `{"smoothness":5,"colorPeriodSec":6,"modePeriodSec":10,"modesMask":1,"modes":["cloud","bicolor","saturation"]}`. `smoothness` is the speed. `modes` is the list of mode names. |
-| `GET /set?sp=&cp=&mp=&mask=` | Changes the settings that you send: `sp` speed, `cp` color change time, `mp` mode time, `mask` modes. Values outside the range change to the nearest limit. |
+| `GET /state` | The settings as JSON, for example `{"speed":500,"colorPeriodSec":6,"modePeriodSec":10,"modesMask":1,"modes":["cloud","bicolor","saturation"]}`. `speed` is in 1/100 rows per second (500 = 5 rows/s). `modes` is the list of mode names. |
+| `GET /set?sp=&cp=&mp=&mask=` | Changes the settings that you send: `sp` speed (1–5000, in 1/100 rows per second), `cp` color change time, `mp` mode time, `mask` modes. Values outside the range change to the nearest limit. |
 
 `mask` is a bit field: 1 = mode 1, 2 = mode 2, 4 = mode 3. For example, `mask=5` enables modes 1 and 3.
 
@@ -129,9 +129,9 @@ All effects use one main color. This color moves slowly to a new random color (s
 
 ![The saturation effect](docs/mode-saturation.png)
 
-The previews use speed 20 and color change time 4 s, so that the changes are easy to see.
+The previews use speed 20 rows/s and color change time 4 s, so that the changes are easy to see.
 To make them again, run this command in `tools/emulator` for each mode:
-`python3 -m ledemu --modes cloud --fps 20 --color-period 4 export --seconds 8 --out ../../docs/mode-cloud.png`.
+`python3 -m ledemu --modes cloud --speed 20 --color-period 4 export --seconds 8 --out ../../docs/mode-cloud.png`.
 
 ## Emulator
 
@@ -248,10 +248,11 @@ Dependabot checks the GitHub Actions and the Python tools in `requirements-dev.t
 ```
 
 - **`Lfsr32`** (`noise.*`) is a 32-bit linear-feedback shift register. It makes random bytes.
-- **`PerlinNoise`** (`noise.*`) makes 2-D gradient noise, one row at a time. X is the LED position.
-  Y is time: each frame gets the next row, so the pattern moves smoothly. The values are 0–4095.
+- **`PerlinNoise`** (`noise.*`) makes 2-D gradient noise. X is the LED position. Y is time.
+  The noise moves along Y in steps of 1/256 row, so the pattern moves smoothly also at very low speeds.
+  It uses integer maths only (Q12 fixed point). The values are 0–4095.
   The effects add two noise layers: coarse (cell size 42 LEDs) and fine (cell size 11 LEDs).
-- **`Animation`** (`animation.*`) moves the noise one row for each frame. Then the current mode
+- **`Animation`** (`animation.*`) moves the noise by *speed × elapsed time*. Then the current mode
   (`modes.cpp`) changes the noise into colors. `Animation` also moves the main color and switches the modes. The main color moves the shorter way
   around the color wheel, with a smooth start and a smooth stop.
 - **`hsvToRgb()`** (`color.*`) changes hue, saturation and brightness into RGB. It uses integers only.

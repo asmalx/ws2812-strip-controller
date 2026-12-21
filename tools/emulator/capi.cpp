@@ -11,11 +11,11 @@ extern "C"
 
     void anim_free(Animation *a) { delete a; }
 
-    void anim_update(Animation *a, uint32_t nowMs, uint8_t frameRateHz,
+    void anim_update(Animation *a, uint32_t nowMs, uint16_t speed,
                      uint16_t colorPeriodSec, uint16_t modePeriodSec, uint8_t modesMask)
     {
         Settings s;
-        s.setFrameRate(frameRateHz);
+        s.setSpeed(speed);
         s.setColorPeriod(colorPeriodSec);
         s.setModePeriod(modePeriodSec);
         s.setModesMask(modesMask);

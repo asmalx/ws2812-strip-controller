@@ -7,6 +7,10 @@
 // ---- Configuration ---------------------------------------------------------
 constexpr uint8_t LED_COUNT = 99;
 constexpr uint32_t RANDOM_SEED = 21;
+// Frames per second sent to the strip. The speed setting does not change it:
+// slow speeds move the noise by a fraction of a row per frame.
+constexpr uint32_t FRAME_RATE_HZ = 50;
+constexpr uint32_t FRAME_US = 1000000UL / FRAME_RATE_HZ;
 
 // Wi-Fi access point. Set the real credentials in secrets.ini (git-ignored):
 // copy secrets.ini.example to secrets.ini and edit it.
@@ -51,19 +55,15 @@ void loop()
 {
     portal.handle();
 
-    const Settings settings = portal.settings();
-    animation->update(millis(), settings);
-
     const uint32_t nowUs = micros();
     if ((int32_t)(nowUs - nextFrameUs) < 0)
         return;
 
-    const uint32_t frameUs = 1000000UL / settings.frameRateHz;
-    nextFrameUs += frameUs;
-    // After a stall (Wi-Fi work, a lower frame rate), resync. Do not render
-    // a burst of catch-up frames.
+    nextFrameUs += FRAME_US;
+    // After a stall (Wi-Fi work), resync. Do not render a burst of catch-up frames.
     if ((int32_t)(nowUs - nextFrameUs) >= 0)
-        nextFrameUs = nowUs + frameUs;
+        nextFrameUs = nowUs + FRAME_US;
 
+    animation->update(millis(), portal.settings());
     showFrame();
 }

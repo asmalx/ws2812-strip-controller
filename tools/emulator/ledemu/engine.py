@@ -17,7 +17,7 @@ BUILD_DIR = ROOT / "build" / "emulator"
 class Settings:
     """The same settings as the web page. Values are clamped by the engine."""
 
-    frame_rate_hz: int = 30
+    speed: int = 500  # noise movement in 1/100 rows per second (1..5000)
     color_period_sec: int = 6
     mode_period_sec: int = 10
     modes_mask: int = 0b001
@@ -59,7 +59,7 @@ def _load() -> ctypes.CDLL:
     signatures = {
         "anim_new": ([u8, u32, u32], p),
         "anim_free": ([p], None),
-        "anim_update": ([p, u32, u8, u16, u16, u8], None),
+        "anim_update": ([p, u32, u16, u16, u16, u8], None),
         "anim_render": ([p, u8p], None),
         "mode_count": ([], u8),
         "mode_name": ([u8], ctypes.c_char_p),
@@ -99,6 +99,8 @@ def hsv_to_rgb(hue: int, sat: int, val: int) -> tuple[int, int, int]:
 class Engine:
     """One firmware Animation instance."""
 
+    _handle = None  # so that __del__ works also when __init__ fails
+
     def __init__(self, led_count: int = 99, seed: int = 21, now_ms: int = 0):
         if not 1 <= led_count <= 255:
             raise ValueError("led_count must be 1..255")
@@ -118,7 +120,7 @@ class Engine:
         self.close()
 
     def update(self, now_ms: int, s: Settings) -> None:
-        self._dll.anim_update(self._handle, now_ms & 0xFFFFFFFF, s.frame_rate_hz,
+        self._dll.anim_update(self._handle, now_ms & 0xFFFFFFFF, s.speed,
                               s.color_period_sec, s.mode_period_sec, s.modes_mask)
 
     def render(self) -> list[tuple[int, int, int]]:
