@@ -1,4 +1,5 @@
 #include "web_portal.h"
+#include "modes.h"
 #include "web_page.h"
 
 static const uint8_t DNS_PORT = 53;
@@ -43,12 +44,24 @@ void WebPortal::handle()
 
 void WebPortal::handleState()
 {
-    // JSON keys stay the same as in the first firmware version.
-    char json[128];
-    snprintf(json, sizeof(json),
-             "{\"smoothness\":%u,\"colorPeriodSec\":%u,\"modePeriodSec\":%u,\"modesMask\":%u}",
-             settings_.frameRateHz, settings_.colorPeriodSec,
-             settings_.modePeriodSec, settings_.modesMask);
+    // The first four keys are the same as in the first firmware version.
+    // "modes" lists the mode names; the page makes one checkbox per name.
+    String json;
+    json.reserve(160);
+    json += "{\"smoothness\":" + String(settings_.frameRateHz);
+    json += ",\"colorPeriodSec\":" + String(settings_.colorPeriodSec);
+    json += ",\"modePeriodSec\":" + String(settings_.modePeriodSec);
+    json += ",\"modesMask\":" + String(settings_.modesMask);
+    json += ",\"modes\":[";
+    for (uint8_t i = 0; i < MODE_COUNT; i++)
+    {
+        if (i > 0)
+            json += ',';
+        json += '"';
+        json += MODES[i].name;
+        json += '"';
+    }
+    json += "]}";
     server_.send(200, "application/json", json);
 }
 

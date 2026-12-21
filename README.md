@@ -100,7 +100,7 @@ The firmware file is `.pio/build/esp8266/firmware.bin`.
 | Speed | 5–255 | 5 | Frames per second. Each frame moves the pattern by one step. A higher value gives faster movement. |
 | Color change time | 1–1800 s | 6 s | Time for the main color to move to the next random color. |
 | Mode time | 1–3600 s | 10 s | Time that each enabled effect stays on. Then the next enabled effect starts. |
-| Modes | 3 checkboxes | mode 1 | The effects in the cycle. One effect always stays enabled. |
+| Modes | one checkbox for each mode | mode 1 | The effects in the cycle. One effect always stays enabled. |
 
 The settings are in RAM only. They go back to the defaults when the power goes off.
 
@@ -109,7 +109,7 @@ The settings are in RAM only. They go back to the defaults when the power goes o
 | Request | Result |
 |---------|--------|
 | `GET /` | The settings page. |
-| `GET /state` | The settings as JSON, for example `{"smoothness":5,"colorPeriodSec":6,"modePeriodSec":10,"modesMask":1}`. `smoothness` is the speed. |
+| `GET /state` | The settings as JSON, for example `{"smoothness":5,"colorPeriodSec":6,"modePeriodSec":10,"modesMask":1,"modes":["cloud","bicolor","saturation"]}`. `smoothness` is the speed. `modes` is the list of mode names. |
 | `GET /set?sp=&cp=&mp=&mask=` | Changes the settings that you send: `sp` speed, `cp` color change time, `mp` mode time, `mask` modes. Values outside the range change to the nearest limit. |
 
 `mask` is a bit field: 1 = mode 1, 2 = mode 2, 4 = mode 3. For example, `mask=5` enables modes 1 and 3.
@@ -118,11 +118,11 @@ The settings are in RAM only. They go back to the defaults when the power goes o
 
 All effects use one main color. This color moves slowly to a new random color (see *Color change time*).
 
-| # | Name | Code | What you see |
-|---|------|------|--------------|
-| 1 | Color clouds | `MODE_CLOUD` | Bright, fully saturated colors near the main color (about ±47°). They move along the strip. |
-| 2 | Two colors with gaps | `MODE_BICOLOR` | The main color and its opposite color. Dark gaps separate them. |
-| 3 | Saturation clouds | `MODE_SATURATION` | The main color only. Some areas are pale or almost white. |
+| # | Name | What you see |
+|---|------|--------------|
+| 1 | `cloud` | Bright, fully saturated colors near the main color (about ±47°). They move along the strip. |
+| 2 | `bicolor` | The main color and its opposite color. Dark gaps separate them. |
+| 3 | `saturation` | The main color only. Some areas are pale or almost white. |
 
 ## Emulator
 
@@ -148,7 +148,9 @@ The controls are the same as on the settings page, plus:
 
 ## Add a new effect
 
-1. **Make a prototype in Python.** Add a function to `tools/emulator/ledemu/modes.py`:
+All effects are in one file: `lib/effects/src/modes.cpp`. To add an effect, you change only this file.
+
+1. **Make a prototype in Python (optional).** Add a function to `tools/emulator/ledemu/modes.py`:
 
    ```python
    @prototype("my effect")
@@ -156,26 +158,39 @@ The controls are the same as on the settings page, plus:
        return [hsv_to_rgb(f.hue + f.coarse[i] // 16, 255, 200) for i in range(f.led_count)]
    ```
 
-   The function gets the same data as the firmware effects:
-
-   | Field | Meaning |
-   |-------|---------|
-   | `f.coarse`, `f.fine` | Noise values for each LED, 0–4095. `coarse` has large shapes, `fine` has small details. |
-   | `f.hue` | Main color, 0–1535 (one full turn of the color wheel). |
-   | `f.time_ms`, `f.index` | Simulated time and frame number. |
-
    Run `python3 -m ledemu` and select "my effect" in the **Mode** list.
    Change the code and run it again until you like the result.
 
-2. **Port it to C++.**
-   - Add a value to `Mode` in `lib/effects/src/animation.h`.
-   - Add a render function in `lib/effects/src/animation.cpp` and a `case` in `Animation::render()`.
-   - Change `Settings::ALL_MODES` in `lib/effects/src/settings.h` to include the new bit.
-3. **Show it in the user interfaces.**
-   - Add a checkbox in `src/web_page.h` and include it in the `mask` calculation.
-   - Add the name to `MODE_NAMES` in `tools/emulator/ledemu/engine.py`.
-4. **Test it.** Add a checksum for the new effect to `test_render_regression` in
-   `test/test_animation/test_main.cpp` and to `FIRMWARE_HASHES` in `tools/emulator/tests/test_ledemu.py`.
+2. **Write it in C++.** In `lib/effects/src/modes.cpp`, write a render function and add it to `MODES`:
+
+   ```cpp
+   void renderMyEffect(const Frame &f, Rgb *out)
+   {
+       for (uint8_t i = 0; i < f.ledCount; i++)
+           out[i] = hsvToRgb(wrapHue(f.hue + f.coarse[i] / 16), 255, 200);
+   }
+
+   const Mode MODES[] = {
+       ...
+       {"my effect", renderMyEffect},
+   };
+   ```
+
+   The web page, the emulator and the settings get the new mode from `MODES`. You do not change other files.
+   The maximum is 8 modes.
+
+3. **Test it.** Run the tests (see [Tests](#tests)). They check every mode in `MODES`.
+   To keep the exact output of the new effect, you can add a checksum to `test_render_regression`
+   in `test/test_animation/test_main.cpp`.
+
+The Python `Frame` and the C++ `Frame` have the same fields:
+
+| Field | Meaning |
+|-------|---------|
+| `coarse`, `fine` | Noise values for each LED, 0–4095. `coarse` has large shapes, `fine` has small details. |
+| `hue` | Main color, 0–1535 (one full turn of the color wheel). It moves slowly to new colors. |
+| `led_count` / `ledCount` | Number of LEDs. |
+| `time_ms` / `timeMs` | Time in milliseconds, for effects that change with time (for example, pulses). |
 
 ## Tests
 
@@ -218,7 +233,7 @@ Dependabot checks the GitHub Actions and the Python tools in `requirements-dev.t
 ```
              ┌─────────────┐  noise rows  ┌─────────────┐    RGB    ┌──────────────┐
  Lfsr32 ───▶ │ PerlinNoise │ ───────────▶ │  Animation  │ ────────▶ │ NeoPixelBus  │ ──▶ strip
- (random)    │ coarse+fine │   0..4095    │ (3 effects) │           │ (DMA, GPIO3) │
+ (random)    │ coarse+fine │   0..4095    │  + MODES    │           │ (DMA, GPIO3) │
              └─────────────┘              └─────────────┘           └──────────────┘
                                                  ▲
                       WebPortal ─────────────────┘ settings
@@ -228,8 +243,8 @@ Dependabot checks the GitHub Actions and the Python tools in `requirements-dev.t
 - **`PerlinNoise`** (`noise.*`) makes 2-D gradient noise, one row at a time. X is the LED position.
   Y is time: each frame gets the next row, so the pattern moves smoothly. The values are 0–4095.
   The effects add two noise layers: coarse (cell size 42 LEDs) and fine (cell size 11 LEDs).
-- **`Animation`** (`animation.*`) changes the sum of the two layers into colors for the current effect.
-  It also moves the main color and switches the effects. The main color moves the shorter way
+- **`Animation`** (`animation.*`) moves the noise one row for each frame. Then the current mode
+  (`modes.cpp`) changes the noise into colors. `Animation` also moves the main color and switches the modes. The main color moves the shorter way
   around the color wheel, with a smooth start and a smooth stop.
 - **`hsvToRgb()`** (`color.*`) changes hue, saturation and brightness into RGB. It uses integers only.
   The hue scale is 0–1535: 6 sectors of 256 steps.
@@ -249,7 +264,8 @@ lib/effects/src/        effect engine, no Arduino dependency
   noise.*                 random source and Perlin noise
   color.*                 HSV to RGB, hue helpers
   settings.*              user settings and their limits
-  animation.*             effects, main color movement, effect switching
+  modes.*                 the effects: one render function for each mode
+  animation.*             main color movement, mode switching
 src/                    ESP8266 code
   main.cpp                configuration, setup(), loop(), frame timing
   web_portal.*            Wi-Fi access point, captive portal, HTTP API

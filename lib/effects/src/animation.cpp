@@ -1,53 +1,5 @@
 #include "animation.h"
 
-namespace
-{
-constexpr uint8_t SATURATION = 255;
-constexpr uint8_t BRIGHTNESS = 230;
-constexpr int32_t NOISE_CENTER = 4095; // middle of the sum of two 0..4095 rows
-
-// Sum of the two rows, centred on 0: about -4095..4095.
-inline int16_t centeredSum(uint16_t coarse, uint16_t fine)
-{
-    return (int16_t)((int32_t)coarse + fine - NOISE_CENTER);
-}
-
-// Cloud: hue = theme hue + offset. The offset is s * 50 / 1024, so about
-// -200..200 hue steps (about +-47 degrees).
-void renderCloud(const uint16_t *coarse, const uint16_t *fine, uint8_t n, uint16_t hue, Rgb *out)
-{
-    for (uint8_t i = 0; i < n; i++)
-    {
-        const int32_t offset = ((int32_t)centeredSum(coarse[i], fine[i]) * 50) >> 10;
-        out[i] = hsvToRgb(wrapHue((int32_t)hue + offset), SATURATION, BRIGHTNESS);
-    }
-}
-
-// Bicolour: the sign of the noise selects the theme hue or its complement.
-// Brightness grows with the distance from 0, so sign changes become dark gaps.
-void renderBicolor(const uint16_t *coarse, const uint16_t *fine, uint8_t n, uint16_t hue, Rgb *out)
-{
-    const uint16_t complement = wrapHue((int32_t)hue + HUE_STEPS / 2);
-    for (uint8_t i = 0; i < n; i++)
-    {
-        const int16_t s = centeredSum(coarse[i], fine[i]);
-        const uint16_t distance = (uint16_t)(s < 0 ? -s : s); // 0..4095
-        const uint8_t val = distance > 100 ? (uint8_t)(distance >> 4) : 1;
-        out[i] = hsvToRgb(s < 0 ? hue : complement, SATURATION, val);
-    }
-}
-
-// Saturation: one hue; the noise sets the saturation (sum / 16, max 255).
-void renderSaturation(const uint16_t *coarse, const uint16_t *fine, uint8_t n, uint16_t hue, Rgb *out)
-{
-    for (uint8_t i = 0; i < n; i++)
-    {
-        const uint16_t sat = (uint16_t)(coarse[i] + fine[i]) >> 4;
-        out[i] = hsvToRgb(hue, (uint8_t)(sat > 255 ? 255 : sat), BRIGHTNESS);
-    }
-}
-} // namespace
-
 uint8_t nextEnabledMode(uint8_t current, uint8_t mask)
 {
     for (uint8_t i = 1; i <= MODE_COUNT; i++)
@@ -78,7 +30,8 @@ Animation::Animation(uint8_t ledCount, uint32_t seed, uint32_t nowMs)
       rng_(seed),
       coarse_(rng_, ledCount, COARSE_CELL),
       fine_(rng_, ledCount, FINE_CELL),
-      modeStartMs_(nowMs)
+      modeStartMs_(nowMs),
+      nowMs_(nowMs)
 {
     hue_ = randomHue(rng_);
     hueFrom_ = hue_;
@@ -88,6 +41,7 @@ Animation::Animation(uint8_t ledCount, uint32_t seed, uint32_t nowMs)
 
 void Animation::update(uint32_t nowMs, const Settings &settings)
 {
+    nowMs_ = nowMs;
     updateHue(nowMs, (uint32_t)settings.colorPeriodSec * 1000UL);
     updateMode(nowMs, (uint32_t)settings.modePeriodSec * 1000UL, settings.modesMask);
 }
@@ -97,19 +51,8 @@ void Animation::render(Rgb *out)
     coarse_.nextRow(coarseRow_);
     fine_.nextRow(fineRow_);
 
-    switch (mode_)
-    {
-    default:
-    case MODE_CLOUD:
-        renderCloud(coarseRow_, fineRow_, ledCount_, hue_, out);
-        break;
-    case MODE_BICOLOR:
-        renderBicolor(coarseRow_, fineRow_, ledCount_, hue_, out);
-        break;
-    case MODE_SATURATION:
-        renderSaturation(coarseRow_, fineRow_, ledCount_, hue_, out);
-        break;
-    }
+    const Frame frame{ledCount_, coarseRow_, fineRow_, hue_, nowMs_};
+    MODES[mode_].render(frame, out);
 }
 
 void Animation::updateHue(uint32_t nowMs, uint32_t periodMs)

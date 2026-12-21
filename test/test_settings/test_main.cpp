@@ -1,4 +1,5 @@
 #include <unity.h>
+#include "modes.h"
 #include "settings.h"
 
 void setUp() {}
@@ -49,6 +50,8 @@ void test_modes_mask_never_empty()
     s.setModesMask(255);
     TEST_ASSERT_EQUAL_UINT8(7, s.modesMask);
     s.setModesMask(-3);
+    TEST_ASSERT_EQUAL_UINT8(1, s.modesMask);
+    s.setModesMask(1 << MODE_COUNT); // only an unknown mode
     TEST_ASSERT_EQUAL_UINT8(1, s.modesMask);
 }
 

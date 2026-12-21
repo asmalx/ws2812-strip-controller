@@ -6,7 +6,7 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
-from .engine import MODE_NAMES
+from .engine import mode_names
 from .modes import PROTOTYPES
 from .simulation import Simulation
 
@@ -23,6 +23,7 @@ def _hex(c: tuple[int, int, int]) -> str:
 class Viewer:
     def __init__(self, root: tk.Tk, sim: Simulation):
         self.root, self.sim = root, sim
+        self.mode_names = mode_names()
         self.width = sim.engine.led_count * LED_PX
         self.paused = False
         self._last_tick = time.monotonic()
@@ -71,7 +72,7 @@ class Viewer:
         modes = ttk.Frame(box)
         modes.grid(row=len(sliders), column=0, columnspan=3, sticky="w", pady=4)
         self.mode_vars = []
-        for i, name in enumerate(MODE_NAMES):
+        for i, name in enumerate(self.mode_names):
             var = tk.BooleanVar(value=bool(s.modes_mask & (1 << i)))
             ttk.Checkbutton(modes, text=f"{i + 1}: {name}", variable=var,
                             command=self.apply).pack(side="left")
@@ -122,7 +123,7 @@ class Viewer:
 
     def update_status(self) -> None:
         sim = self.sim
-        mode = sim.prototype or MODE_NAMES[sim.engine.mode]
+        mode = sim.prototype or self.mode_names[sim.engine.mode]
         state = "paused" if self.paused else "running"
         self.status.configure(text=f"t={sim.time_ms / 1000:8.1f}s  frame={sim.frames:7d}  "
                                    f"mode={mode:<18} hue={sim.engine.hue:4d}  {state}")

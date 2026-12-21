@@ -1,8 +1,8 @@
 """Prototype modes: try new effects in Python before you port them to C++.
 
 A prototype mode is a function that gets a Frame and returns one (r, g, b)
-tuple per LED. It gets the same noise rows and theme hue as the firmware
-modes, so a port to animation.cpp gives the same result.
+tuple per LED. Frame has the same fields as the C++ Frame in modes.h, so a
+port to lib/effects/src/modes.cpp is a line-by-line translation.
 
 To add a prototype:
   1. Write a function `def my_mode(f: Frame) -> list[tuple[int, int, int]]`.
@@ -23,12 +23,13 @@ NOISE_MAX = 4095  # each noise row value is 0..4095
 
 @dataclass
 class Frame:
+    """The same fields as the C++ Frame in lib/effects/src/modes.h."""
+
     led_count: int
     coarse: list[int]  # big, slow noise shapes, 0..4095 per LED
     fine: list[int]    # small noise details, 0..4095 per LED
-    hue: int           # theme hue, 0..1535, drifts over time
+    hue: int           # theme hue, 0..1535; it moves slowly to new colours
     time_ms: int       # simulated time
-    index: int         # frame number
 
 
 Mode = Callable[[Frame], list[tuple[int, int, int]]]

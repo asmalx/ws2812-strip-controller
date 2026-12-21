@@ -6,7 +6,7 @@ import unittest
 import zlib
 from pathlib import Path
 
-from ledemu import MODE_NAMES, PROTOTYPES, Engine, Frame, Settings
+from ledemu import PROTOTYPES, Engine, Frame, Settings, mode_names
 from ledemu.engine import hsv_to_rgb
 from ledemu.png import write_png
 from ledemu.simulation import Simulation
@@ -30,7 +30,7 @@ def render_hash(mode: int) -> int:
 class EngineTest(unittest.TestCase):
     def test_matches_firmware_checksums(self):
         for mode, expected in enumerate(FIRMWARE_HASHES):
-            with self.subTest(mode=MODE_NAMES[mode]):
+            with self.subTest(mode=mode_names()[mode]):
                 self.assertEqual(hex(expected), hex(render_hash(mode)))
 
     def test_rows_and_state(self):
@@ -41,8 +41,11 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(50, len(colors))
         self.assertEqual(50, len(coarse))
         self.assertTrue(all(0 <= v <= 4095 for v in coarse + fine))
-        self.assertIn(engine.mode, range(len(MODE_NAMES)))
+        self.assertIn(engine.mode, range(len(mode_names())))
         self.assertIn(engine.hue, range(1536))
+
+    def test_mode_names_come_from_the_firmware(self):
+        self.assertEqual(["cloud", "bicolor", "saturation"], mode_names()[:3])
 
     def test_led_count_is_checked(self):
         with self.assertRaises(ValueError):

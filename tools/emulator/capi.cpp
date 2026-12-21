@@ -35,6 +35,9 @@ extern "C"
         }
     }
 
+    uint8_t mode_count() { return MODE_COUNT; }
+    const char *mode_name(uint8_t i) { return i < MODE_COUNT ? MODES[i].name : ""; }
+
     uint8_t anim_mode(const Animation *a) { return a->mode(); }
     uint16_t anim_hue(const Animation *a) { return a->hue(); }
 
