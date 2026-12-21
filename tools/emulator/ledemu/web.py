@@ -39,13 +39,15 @@ def state_json(sim: Simulation) -> bytes:
 
     modes = [{"name": name, "params": [param(p, s.params[m][i]) for i, p in enumerate(mode_params(m))]}
              for m, name in enumerate(mode_names())]
-    return json.dumps({"colorPeriodSec": s.color_period_sec,
-                       "modePeriodSec": s.mode_period_sec, "modesMask": s.modes_mask,
-                       "mode": sim.engine.mode, "modes": modes}, separators=(",", ":")).encode()
+    mode = sim.engine.mode
+    live = sim.engine.params()[:len(mode_params(mode))]
+    return json.dumps({"colorPeriodSec": s.color_period_sec, "modePeriodSec": s.mode_period_sec,
+                       "variation": s.variation, "modesMask": s.modes_mask, "mode": mode, "live": live,
+                       "modes": modes}, separators=(",", ":")).encode()
 
 
 def apply_query(sim: Simulation, query: str) -> None:
-    """Apply /set like WebPortal::handleSet(): cp, mp, mask, mode + p0..p3, show.
+    """Apply /set like WebPortal::handleSet(): cp, mp, var, mask, mode + p0..p5, show.
     Missing keys stay."""
     args = {k: v[0] for k, v in parse_qs(query).items()}
 
@@ -69,7 +71,8 @@ def apply_query(sim: Simulation, query: str) -> None:
         sim.show_request = show
     sim.settings = clamp_settings(dataclasses.replace(
         s, color_period_sec=number("cp", s.color_period_sec),
-        mode_period_sec=number("mp", s.mode_period_sec), modes_mask=mask, params=params))
+        mode_period_sec=number("mp", s.mode_period_sec), variation=number("var", s.variation),
+        modes_mask=mask, params=params))
 
 
 def serve(sim: Simulation, port: int) -> ThreadingHTTPServer:

@@ -53,11 +53,13 @@ class Viewer:
         self.vars = {
             "color_period_sec": tk.IntVar(value=s.color_period_sec),
             "mode_period_sec": tk.IntVar(value=s.mode_period_sec),
+            "variation": tk.IntVar(value=s.variation),
             "time_scale": tk.DoubleVar(value=1.0),
         }
         sliders = [
             ("Color change time (s)", "color_period_sec", 1, 1800),
             ("Mode time (s)", "mode_period_sec", 1, 3600),
+            ("Random variation (%)", "variation", 0, 100),
             ("Time scale (x)", "time_scale", 0.1, 50),
         ]
         for row, (label, key, lo, hi) in enumerate(sliders):
@@ -155,6 +157,7 @@ class Viewer:
         s = self.sim.settings
         self.vars["color_period_sec"].set(s.color_period_sec)
         self.vars["mode_period_sec"].set(s.mode_period_sec)
+        self.vars["variation"].set(s.variation)
         for i, var in enumerate(self.mode_vars):
             var.set(bool(s.modes_mask & (1 << i)))
         self._shown = copy.deepcopy(s)
@@ -164,6 +167,7 @@ class Viewer:
         s = self.sim.settings
         s.color_period_sec = int(float(self.vars["color_period_sec"].get()))
         s.mode_period_sec = int(float(self.vars["mode_period_sec"].get()))
+        s.variation = int(float(self.vars["variation"].get()))
         mask = sum(1 << i for i, v in enumerate(self.mode_vars) if v.get())
         s.modes_mask = mask or 1
         source = self.source.get()

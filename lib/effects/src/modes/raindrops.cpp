@@ -120,3 +120,8 @@ void renderRaindrops(const Frame &f, Rgb *out)
             addLightAt(out, f.ledCount, d.x, WHITE, (uint8_t)(d.size * (SPLASH_MS - d.age) / SPLASH_MS));
     }
 }
+
+// {name, min, max, default, decimals, flags, random min, random max}
+extern const Mode RAINDROPS = {"raindrops", renderRaindrops,
+    {{"drops per second", 2, 80, 16, 1, 0, 5, 40}, {"ring speed (LED/s)", 3, 40, 14, 0, 0, 6, 25},
+      {"ring life (s)", 5, 60, 30, 1, 0, 12, 45}}};

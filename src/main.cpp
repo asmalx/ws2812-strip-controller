@@ -68,6 +68,6 @@ void loop()
     if (show >= 0)
         animation->show((uint8_t)show);
     animation->update(millis(), portal.settings());
-    portal.setCurrentMode(animation->mode());
+    portal.setCurrentMode(animation->mode(), animation->params());
     showFrame();
 }

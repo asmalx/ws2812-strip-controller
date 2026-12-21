@@ -10,13 +10,15 @@ struct Settings
 
     uint16_t colorPeriodSec = 6;          // time for the theme hue to reach a new colour
     uint16_t modePeriodSec = 10;          // time each mode stays on
-    uint16_t modesMask = 0x01;            // bit N set = mode N is enabled; never 0
+    uint32_t modesMask = 0x01;            // bit N set = mode N is enabled; never 0
+    uint8_t variation = 0;                // %: random mode settings when the cycle starts a mode
     int16_t params[MAX_MODES][MAX_PARAMS]; // mode settings, see Mode::params
 
     Settings(); // mode settings get their default values
 
     void setColorPeriod(long seconds);
     void setModePeriod(long seconds);
+    void setVariation(long percent);
     void setModesMask(long mask); // unknown modes are removed; no modes becomes mode 0 only
     void setParam(uint8_t mode, uint8_t index, long value); // unknown mode or setting: no change
 };

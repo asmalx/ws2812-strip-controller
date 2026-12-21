@@ -66,3 +66,7 @@ void renderFireplace(const Frame &f, Rgb *out)
         addLight(out, f.ledCount, middle - 1 - i, heatColor((uint8_t)(flames[1][i] * 230 >> 8)));
     }
 }
+
+// {name, min, max, default, decimals, flags, random min, random max}
+extern const Mode FIRE = {"fire", renderFireplace,
+    {{"cooling", 10, 150, 55, 2, 0, 30, 100}, {"sparking", 5, 100, 50, 2, 0, 25, 90}}};

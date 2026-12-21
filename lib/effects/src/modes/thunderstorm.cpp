@@ -163,3 +163,8 @@ void renderThunderstorm(const Frame &f, Rgb *out)
         if (s.active)
             drawStrike(f, s, out);
 }
+
+// {name, min, max, default, decimals, flags, random min, random max}
+extern const Mode THUNDERSTORM = {"thunderstorm", renderThunderstorm,
+    {{"strike gap (s)", 5, 200, 55, 1, 0, 20, 120}, {"afterglow (s)", 3, 50, 12, 2, 0, 6, 30},
+      {"cloud speed (rows/s)", 1, 5000, DEFAULT_NOISE_SPEED, 2, PARAM_LOG | PARAM_NOISE_SPEED, 50, 1500}}};

@@ -141,3 +141,7 @@ void renderFireflies(const Frame &f, Rgb *out)
         addLightAt(out, f.ledCount, x + 256, color, (uint8_t)(glow * 38 >> 8));
     }
 }
+
+// {name, min, max, default, decimals, flags, random min, random max}
+extern const Mode TWINKLE = {"twinkle", renderFireflies,
+    {{"coupling", 0, 40, 12, 2, 0, 0, 25}, {"reach (LEDs)", 3, 100, 30, 0, 0, 10, 60}, {"round (s)", 20, 300, 90, 0, 0, 40, 180}}};

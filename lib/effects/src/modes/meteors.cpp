@@ -132,3 +132,7 @@ void renderMeteors(const Frame &f, Rgb *out)
         out[i].b = add8(out[i].b, trail[i].b);
     }
 }
+
+// {name, min, max, default, decimals, flags, random min, random max}
+extern const Mode METEORS = {"meteors", renderMeteors,
+    {{"meteors per second", 1, 60, 10, 1, 0, 3, 30}, {"max speed (LED/s)", 10, 150, 70, 0, 0, 30, 120}}};

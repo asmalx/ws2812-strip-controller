@@ -5,12 +5,16 @@
 #include "noise.h"
 #include "settings.h"
 
-// Next mode (index in MODES) after 'current' that is enabled in 'mask'. Returns 'current'
-// if it is the only enabled mode, and 0 if the mask is empty.
 // Noise speed of a mode (1/100 rows/s): its PARAM_NOISE_SPEED setting, or the default.
 int16_t noiseSpeed(uint8_t mode, const int16_t *params);
 
-uint8_t nextEnabledMode(uint8_t current, uint16_t mask);
+// Next mode (index in MODES) after 'current' that is enabled in 'mask'. Returns 'current'
+// if it is the only enabled mode, and 0 if the mask is empty.
+uint8_t nextEnabledMode(uint8_t current, uint32_t mask);
+
+// A setting value moved from 'value' to a random value in p.randomMin..randomMax:
+// 'variation' 0 = no change, 100 = fully random.
+int16_t varyParam(const Param &p, int16_t value, uint8_t variation, Lfsr32 &rng);
 
 // Smoothstep (3p^2 - 2p^3) in Q16 fixed point: 0..65536 -> 0..65536.
 uint32_t easeInOutQ16(uint32_t p);
@@ -41,6 +45,9 @@ public:
     void show(uint8_t m);
 
     uint8_t mode() const { return mode_; } // index in MODES
+    // Settings that the current mode uses now: the user settings, or random
+    // values near them after the cycle started the mode (Settings::variation).
+    const int16_t *params() const { return params_; }
     uint16_t hue() const { return hue_; }
     uint8_t ledCount() const { return ledCount_; }
 
@@ -49,10 +56,11 @@ public:
     const uint16_t *fineRow() const { return fineRow_; }
 
 private:
-    void moveNoise(uint32_t nowMs, uint16_t speed);
+    void moveNoise(uint32_t elapsedMs, uint16_t speed);
     void updateHue(uint32_t nowMs, uint32_t periodMs);
-    void updateMode(uint32_t nowMs, uint32_t periodMs, uint16_t mask);
-    void startMode(uint8_t m);
+    void updateMode(uint32_t nowMs, uint32_t periodMs, uint32_t mask);
+    void startMode(uint8_t m, bool vary);
+    void loadParams(const Settings &settings);
 
     uint8_t ledCount_;
     Lfsr32 noiseRng_; // must come before the noise generators that use it
@@ -71,7 +79,11 @@ private:
     Lfsr32 modeRng_; // random source for the effects (Frame::rng)
     uint8_t mode_ = 0;
     bool modeStarted_ = true; // the next render() is the first one of this mode
-    int16_t params_[MAX_PARAMS] = {}; // settings of the current mode
+    int16_t params_[MAX_PARAMS] = {};     // settings of the current mode, as used now
+    int16_t userParams_[MAX_PARAMS] = {}; // user settings of the current mode at the last update
+    bool loadParams_ = true;              // the mode changed: load its settings at the next update
+    bool varyParams_ = false;             // ... with random variation (the cycle started the mode)
+    Lfsr32 variationRng_;
     uint32_t lastRenderMs_;
     uint32_t modeStartMs_;
     uint32_t nowMs_;

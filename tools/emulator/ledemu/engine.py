@@ -28,6 +28,8 @@ class Param:
     standard: int  # default value
     decimals: int  # only for display: value 25 with 1 decimal shows as 2.5
     flags: int = 0  # PARAM_LOG, PARAM_NOISE_SPEED
+    random_min: int = 0  # values for random variation (0, 0 = min..max)
+    random_max: int = 0
 
     @property
     def log(self) -> bool:
@@ -71,6 +73,7 @@ class Settings:
 
     color_period_sec: int = 6
     mode_period_sec: int = 10
+    variation: int = 0  # %: random mode settings when the cycle starts a mode
     modes_mask: int = 0b001
     params: list[list[int]] = field(default_factory=lambda: default_params())  # [mode][index]
 
@@ -112,13 +115,14 @@ def _load() -> ctypes.CDLL:
     signatures = {
         "anim_new": ([u8, u32, u32], p),
         "anim_free": ([p], None),
-        "anim_update": ([p, u32, i32, i32, i32, i32p], None),
+        "anim_update": ([p, u32, i32, i32, i32, i32, i32p], None),
+        "anim_params": ([p, i32p], None),
         "anim_show": ([p, u8], None),
         "max_modes": ([], u8),
         "max_params": ([], u8),
         "mode_param": ([u8, u8, i32p], ctypes.c_char_p),
         "anim_render": ([p, u8p], None),
-        "settings_clamp": ([i32, i32, i32, i32p, i32p], None),
+        "settings_clamp": ([i32, i32, i32, i32, i32p, i32p], None),
         "mode_count": ([], u8),
         "mode_name": ([u8], ctypes.c_char_p),
         "anim_mode": ([p], u8),
@@ -154,17 +158,17 @@ def _params_array(params: list[list[int]]):
 def clamp_settings(s: Settings) -> Settings:
     """Settings limited with the firmware rules, as GET /set does on the device."""
     rows, cols = dll().max_modes(), dll().max_params()
-    out = (ctypes.c_int32 * (3 + rows * cols))()
-    dll().settings_clamp(_i32(s.color_period_sec), _i32(s.mode_period_sec),
+    out = (ctypes.c_int32 * (4 + rows * cols))()
+    dll().settings_clamp(_i32(s.color_period_sec), _i32(s.mode_period_sec), _i32(s.variation),
                          _i32(s.modes_mask), _params_array(s.params), out)
-    params = [list(out[3 + m * cols:3 + (m + 1) * cols]) for m in range(rows)]
-    return Settings(out[0], out[1], out[2], params)
+    params = [list(out[4 + m * cols:4 + (m + 1) * cols]) for m in range(rows)]
+    return Settings(out[0], out[1], out[2], out[3], params)
 
 
 def mode_params(m: int) -> list[Param]:
     """The settings of mode m (Mode::params in modes.cpp)."""
     out = []
-    values = (ctypes.c_int32 * 5)()
+    values = (ctypes.c_int32 * 7)()
     for i in range(dll().max_params()):
         name = dll().mode_param(m, i, values)
         if name is None:
@@ -209,8 +213,16 @@ class Engine:
         self.close()
 
     def update(self, now_ms: int, s: Settings) -> None:
-        self._dll.anim_update(self._handle, now_ms & 0xFFFFFFFF, _i32(s.color_period_sec), _i32(s.mode_period_sec),
-                              _i32(s.modes_mask), _params_array(s.params))
+        self._dll.anim_update(self._handle, now_ms & 0xFFFFFFFF, _i32(s.color_period_sec),
+                              _i32(s.mode_period_sec), _i32(s.variation), _i32(s.modes_mask),
+                              _params_array(s.params))
+
+    def params(self) -> list[int]:
+        """The settings that the current mode uses now (random near the user ones after a
+        cycle switch when variation > 0)."""
+        out = (ctypes.c_int32 * self._dll.max_params())()
+        self._dll.anim_params(self._handle, out)
+        return list(out)
 
     def show(self, mode: int) -> None:
         """Start a mode now, like the "show" button on the web page."""

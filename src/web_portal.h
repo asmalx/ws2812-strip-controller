@@ -17,7 +17,12 @@ public:
     const Settings &settings() const { return settings_; }
 
     // The mode that the strip shows now; /state reports it.
-    void setCurrentMode(uint8_t mode) { currentMode_ = mode; }
+    // The mode on the strip now, and the settings it uses now (Animation::params()).
+    void setCurrentMode(uint8_t mode, const int16_t *params)
+    {
+        currentMode_ = mode;
+        memcpy(liveParams_, params, sizeof(liveParams_));
+    }
 
     // A mode that the user wants to see now (the "show" button), or -1.
     // Each request is returned once.
@@ -37,5 +42,6 @@ private:
     ESP8266WebServer server_{80};
     Settings settings_;
     uint8_t currentMode_ = 0;
+    int16_t liveParams_[MAX_PARAMS] = {};
     int showRequest_ = -1;
 };

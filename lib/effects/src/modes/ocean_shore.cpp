@@ -234,3 +234,7 @@ void renderOceanShore(const Frame &f, Rgb *out)
                   add8(boost(sea.b, light), FOAM.b * k >> 8)};
     }
 }
+
+// {name, min, max, default, decimals, flags, random min, random max}
+extern const Mode OCEAN_SHORE = {"ocean shore", renderOceanShore,
+    {{"set gap (s)", 3, 40, 12, 0, 0, 6, 25}, {"wave speed (LED/s)", 3, 40, 12, 0, 0, 6, 25}}};

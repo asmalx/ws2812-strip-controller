@@ -1,12 +1,12 @@
 #include "animation.h"
-#include <string.h>
+#include <string.h> // memset
 
-uint8_t nextEnabledMode(uint8_t current, uint16_t mask)
+uint8_t nextEnabledMode(uint8_t current, uint32_t mask)
 {
     for (uint8_t i = 1; i <= MODE_COUNT; i++)
     {
         const uint8_t m = (uint8_t)((current + i) % MODE_COUNT);
-        if (mask & (1u << m))
+        if (mask & (1UL << m))
             return m;
     }
     return 0;
@@ -33,6 +33,7 @@ Animation::Animation(uint8_t ledCount, uint32_t seed, uint32_t nowMs)
       coarse_(noiseRng_, ledCount, COARSE_CELL),
       fine_(noiseRng_, ledCount, FINE_CELL),
       modeRng_(seed ^ 0xA5A5A5A5u),
+      variationRng_(seed ^ 0x5A5A5A5Au),
       lastRenderMs_(nowMs),
       modeStartMs_(nowMs),
       nowMs_(nowMs)
@@ -41,15 +42,45 @@ Animation::Animation(uint8_t ledCount, uint32_t seed, uint32_t nowMs)
     hueFrom_ = hue_;
     hueTarget_ = randomHue(hueRng_);
     hueStartMs_ = nowMs;
+    for (uint8_t i = 0; i < MAX_PARAMS; i++) // until the first update()
+        params_[i] = MODES[mode_]->params[i].standard;
 }
 
 void Animation::update(uint32_t nowMs, const Settings &settings)
 {
-    moveNoise(nowMs, noiseSpeed(mode_, settings.params[mode_]));
+    const uint32_t elapsedMs = nowMs - nowMs_;
     nowMs_ = nowMs;
     updateHue(nowMs, (uint32_t)settings.colorPeriodSec * 1000UL);
     updateMode(nowMs, (uint32_t)settings.modePeriodSec * 1000UL, settings.modesMask);
-    memcpy(params_, settings.params[mode_], sizeof(params_));
+    loadParams(settings);
+    moveNoise(elapsedMs, noiseSpeed(mode_, params_));
+}
+
+int16_t varyParam(const Param &p, int16_t value, uint8_t variation, Lfsr32 &rng)
+{
+    if (p.name == nullptr || variation == 0)
+        return value;
+    const bool whole = p.randomMin == 0 && p.randomMax == 0;
+    const int32_t lo = whole ? p.min : p.randomMin;
+    const int32_t hi = whole ? p.max : p.randomMax;
+    const uint32_t r16 = ((uint32_t)rng.nextByte() << 8) | rng.nextByte();
+    const int32_t target = lo + (int32_t)((r16 * (uint32_t)(hi - lo + 1)) >> 16); // lo..hi
+    return (int16_t)(value + (target - value) * variation / 100);
+}
+
+void Animation::loadParams(const Settings &settings)
+{
+    const int16_t *user = settings.params[mode_];
+    for (uint8_t i = 0; i < MAX_PARAMS; i++)
+    {
+        if (loadParams_)
+            params_[i] = varyParams_ ? varyParam(MODES[mode_]->params[i], user[i], settings.variation, variationRng_)
+                                     : user[i];
+        else if (user[i] != userParams_[i])
+            params_[i] = user[i]; // the user moved this slider: use the new value
+        userParams_[i] = user[i];
+    }
+    loadParams_ = false;
 }
 
 void Animation::render(Rgb *out)
@@ -66,34 +97,35 @@ void Animation::render(Rgb *out)
                       (uint16_t)dtMs, modeStarted_, params_, &modeRng_};
     modeStarted_ = false;
     memset(out, 0, sizeof(Rgb) * ledCount_);
-    MODES[mode_].render(frame, out);
+    MODES[mode_]->render(frame, out);
 }
 
 void Animation::show(uint8_t m)
 {
     if (m < MODE_COUNT)
-        startMode(m);
+        startMode(m, false); // the user selected it: use the user settings
 }
 
-void Animation::startMode(uint8_t m)
+void Animation::startMode(uint8_t m, bool vary)
 {
     if (m != mode_)
         modeStarted_ = true;
     mode_ = m;
     modeStartMs_ = nowMs_;
+    loadParams_ = true;
+    varyParams_ = vary;
 }
 
 int16_t noiseSpeed(uint8_t mode, const int16_t *params)
 {
     for (uint8_t i = 0; i < MAX_PARAMS; i++)
-        if (MODES[mode].params[i].flags & PARAM_NOISE_SPEED)
+        if (MODES[mode]->params[i].flags & PARAM_NOISE_SPEED)
             return params[i];
     return DEFAULT_NOISE_SPEED;
 }
 
-void Animation::moveNoise(uint32_t nowMs, uint16_t speed)
+void Animation::moveNoise(uint32_t elapsedMs, uint16_t speed)
 {
-    uint32_t elapsedMs = nowMs - nowMs_;
     if (elapsedMs > 1000) // after a long stop, continue; do not jump
         elapsedMs = 1000;
 
@@ -129,13 +161,13 @@ void Animation::updateHue(uint32_t nowMs, uint32_t periodMs)
     hue_ = wrapHue((int32_t)hueFrom_ + (int32_t)offset);
 }
 
-void Animation::updateMode(uint32_t nowMs, uint32_t periodMs, uint16_t mask)
+void Animation::updateMode(uint32_t nowMs, uint32_t periodMs, uint32_t mask)
 {
     if (periodMs < 1000UL)
         periodMs = 1000UL;
 
     // Leave a mode at once when it is disabled; otherwise after one period.
-    const bool disabled = (mask & (1u << mode_)) == 0;
+    const bool disabled = (mask & (1UL << mode_)) == 0;
     if (disabled || nowMs - modeStartMs_ >= periodMs)
-        startMode(nextEnabledMode(mode_, mask));
+        startMode(nextEnabledMode(mode_, mask), true);
 }

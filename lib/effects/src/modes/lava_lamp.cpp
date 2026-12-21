@@ -137,3 +137,7 @@ void renderLavaLamp(const Frame &f, Rgb *out)
         }
     }
 }
+
+// {name, min, max, default, decimals, flags, random min, random max}
+extern const Mode LAVA_LAMP = {"lava lamp", renderLavaLamp,
+    {{"speed", 1, 50, 10, 1, 0, 4, 25}}};
