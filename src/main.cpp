@@ -11,7 +11,6 @@ static const uint8_t  CELL_FINE   = 11;
 
 static const uint8_t  SAT_DEFAULT = 255;
 static const uint16_t HUE_SPAN    = 50;    // +/- around center in cloud mode
-static const uint8_t  yHz         = 30;    // field update frequency (fixed for now)
 static const uint8_t  brightness  = 230;   // constant V
 
 // Hue scale: 0..1535 (6*256)
@@ -27,8 +26,9 @@ OneDimRandomGenerator* gen  = new LFSR32(21);
 TwoDimRandomGenerator* gen2 = new PerlinNoise(gen, LEDS, CELL_COARSE);
 TwoDimRandomGenerator* gen3 = new PerlinNoise(gen, LEDS, CELL_FINE);
 
-// Keep constructor signature compatible (port ignored on ESP8266 DMA)
-WS2812Driver* ledLineDriver = new WS2812Driver(0, 0, LEDS);
+// Created in setup(): NeoPixelBus::Begin() configures I2S/DMA and must not
+// run from a global constructor, before the SDK is initialised.
+WS2812Driver* ledLineDriver = nullptr;
 
 // ------------------------ ARRAYS ------------------------
 static uint16_t noiseArr1[LEDS];
@@ -188,10 +188,10 @@ static inline uint8_t nextEnabledMode(uint8_t current, uint8_t mask)
 // ------------------------ Y-AXIS SCHEDULER ------------------------
 static uint32_t nextYMicros = 0;
 
-static inline uint32_t yPeriodMicros(LedSettings s) {
+// Frame rate in Hz comes from the UI "smoothness" value (1..255), min 5 Hz.
+static inline uint32_t yPeriodMicros(const LedSettings& s) {
     uint8_t hz = s.smoothness;
     if (hz < 5) hz = 5;
-    if (hz > 300) hz = 300;
     return 1000000UL / (uint32_t)hz;
 }
 
@@ -201,6 +201,9 @@ static uint32_t lastModeSwitchMs = 0;
 // ------------------------ SETUP / LOOP ------------------------
 void setup()
 {
+    // Keep constructor signature compatible (port ignored on ESP8266 DMA)
+    ledLineDriver = new WS2812Driver(0, 0, LEDS);
+
     ap.begin();
 
     hueC = randHueCenter();
@@ -234,7 +237,11 @@ void loop()
     // Perlin Y motion at yHz
     const uint32_t nowUs = micros();
     if ((int32_t)(nowUs - nextYMicros) >= 0) {
-        nextYMicros += yPeriodMicros(s);
+        const uint32_t period = yPeriodMicros(s);
+        nextYMicros += period;
+        // If we fell behind (Wi-Fi work, frame-rate decrease), resync instead
+        // of rendering a burst of catch-up frames.
+        if ((int32_t)(nowUs - nextYMicros) >= 0) nextYMicros = nowUs + period;
 
         if      (renderMode == MODE_CLOUD)       renderCloudFrame();
         else if (renderMode == MODE_BICOLOR_GAP) renderBicolorGapFrame();
