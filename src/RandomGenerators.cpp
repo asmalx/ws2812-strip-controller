@@ -12,7 +12,7 @@ Linear-feedback shift register
 
 LFSR32::LFSR32(uint8 seed)
 {
-	this->state |= seed;
+	this->state = seed ? seed : 1;
 };
 
 uint8 LFSR32::nextUint8()
@@ -38,6 +38,8 @@ Perlin Noise discrete implementation.
 
 PerlinNoise::PerlinNoise(OneDimRandomGenerator *gen, uint8 outResolution, uint8 cellSize)
 {
+	if (cellSize < 2)
+		cellSize = 2; // 0 divides by zero, 1 overflows the int16 scaler
 	this->gen = gen;
 	this->outSize = outResolution;
 	this->cellSize = cellSize;
@@ -55,6 +57,12 @@ PerlinNoise::PerlinNoise(OneDimRandomGenerator *gen, uint8 outResolution, uint8 
 	ex[2] = scaler;
 	ey[0] = -scaler;
 	ey[3] = scaler;
+};
+
+PerlinNoise::~PerlinNoise()
+{
+	free(a0);
+	free(a1);
 };
 /*
 	Cij are dot products of random vectors Eij and local oordinate vectors Rij
@@ -130,7 +138,6 @@ inline int16 PerlinNoise::caclulateInCell(uint8 ik, uint8 jk, uint8 cell)
 	if (out > 4095)
 		out = 4095;
 	return (int16)out;
-	return out;
 };
 
 // fills given array with 12-bit values.
@@ -146,16 +153,6 @@ void PerlinNoise::nextSequence(uint16 *ptr)
 	for (uint8 i = 0; i < outSize; i++)
 		*(ptr + i) = (caclulateInCell(i % cellSize, j, i / cellSize));
 	j = j + 1;
-};
-
-void PerlinNoise::nextSequenceInterpolated(uint16 *ptr, uint8 subPosition)
-{
-	for (uint8 i = 0; i < outSize; i++)
-	{
-		uint32 currentNode = caclulateInCell(i % cellSize, j, i / cellSize);
-		uint32 nextNode = caclulateInCell(i % cellSize, ((j + 1) % cellSize) + 1, i / cellSize);
-		*(ptr + i) = (uint16)((subPosition * nextNode + (256 - subPosition) * currentNode) >> 8);
-	}
 };
 
 inline void PerlinNoise::fillRandomAndShift()
