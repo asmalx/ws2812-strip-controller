@@ -32,6 +32,14 @@ int32_t dot(uint8_t direction, int32_t dx, int32_t dy)
     }
 }
 
+// Smoothstep 3t^2 - 2t^3, t in Q12 (0..4096). Its slope is 0 at both ends, so the
+// noise has no sharp corners at cell borders. Every product fits in 32 bits.
+int32_t fade(int32_t t)
+{
+    const int32_t t2 = (t * t) >> 12;
+    return (t2 * (3 * PerlinNoise::ONE - 2 * t)) >> 12;
+}
+
 // a + (b - a) * t, with t in Q12 (0..4096). The values stay below 2^13,
 // so the product fits in 32 bits.
 int32_t lerp(int32_t a, int32_t b, int32_t t)
@@ -64,10 +72,11 @@ void PerlinNoise::advance(uint32_t q8Rows)
 void PerlinNoise::row(uint16_t *out) const
 {
     const int32_t v = (int32_t)((yQ8_ << 4) / cellSize_); // Q8 rows -> Q12 cells
+    const int32_t fadeV = fade(v);
     uint8_t x = 0, cell = 0;
     for (uint8_t i = 0; i < width_; i++)
     {
-        out[i] = valueAt(((int32_t)x << 12) / cellSize_, v, cell);
+        out[i] = valueAt(((int32_t)x << 12) / cellSize_, v, fadeV, cell);
         if (++x == cellSize_)
         {
             x = 0;
@@ -85,7 +94,7 @@ void PerlinNoise::shiftNodes()
     }
 }
 
-uint16_t PerlinNoise::valueAt(int32_t u, int32_t v, uint8_t cell) const
+uint16_t PerlinNoise::valueAt(int32_t u, int32_t v, int32_t fadeV, uint8_t cell) const
 {
     // Dot products: corner gradient . (point - corner). Each is -ONE..ONE.
     const int32_t bottom0 = dot(a0_[cell], u, v);
@@ -93,10 +102,11 @@ uint16_t PerlinNoise::valueAt(int32_t u, int32_t v, uint8_t cell) const
     const int32_t top0 = dot(a1_[cell], u, v - ONE);
     const int32_t top1 = dot(a1_[cell + 1], u - ONE, v - ONE);
 
-    // Interpolate along X, then along Y.
-    const int32_t bottom = lerp(bottom0, bottom1, u);
-    const int32_t top = lerp(top0, top1, u);
-    const int32_t c = lerp(bottom, top, v);
+    // Interpolate along X, then along Y, with the fade curve as weight.
+    const int32_t fadeU = fade(u);
+    const int32_t bottom = lerp(bottom0, bottom1, fadeU);
+    const int32_t top = lerp(top0, top1, fadeU);
+    const int32_t c = lerp(bottom, top, fadeV);
 
     // c is about -ONE/2..ONE/2 in practice: scale by 8/9 (3641/4096) and centre on 2047.
     int32_t out = 2047 + ((c * 3641) >> 12);

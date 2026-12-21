@@ -13,7 +13,7 @@ from ledemu.apng import strip_image, write_apng
 from ledemu.simulation import Simulation
 
 # The same checksums as test_render_regression in test/test_animation.
-FIRMWARE_HASHES = [0x8562FA98, 0x44AEC1A8, 0x28566C73]
+FIRMWARE_HASHES = [0xE40E31E0, 0x9708DE8E, 0xFF47B8E7]
 
 
 def render_hash(mode: int) -> int:

@@ -45,8 +45,8 @@ void test_noise_first_row_regression()
     PerlinNoise noise(rng, 20, 4);
     uint16_t row[20];
     noise.row(row);
-    const uint16_t expected[20] = {2047, 2047, 2047, 2047, 2047, 2047, 2047, 2047, 2047, 2729,
-                                   2957, 2729, 2047, 1364, 1136, 1364, 2047, 2047, 2047, 2047};
+    const uint16_t expected[20] = {2047, 2047, 2047, 2047, 2047, 2047, 2047, 2047, 2047, 2473,
+                                   2957, 2815, 2047, 1278, 1136, 1620, 2047, 2047, 2047, 2047};
     TEST_ASSERT_EQUAL_UINT16_ARRAY(expected, row, 20);
 }
 

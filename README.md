@@ -129,9 +129,9 @@ All effects use one main color. This color moves slowly to a new random color (s
 
 ![The saturation effect](docs/mode-saturation.png)
 
-The previews use speed 20 rows/s and color change time 4 s, so that the changes are easy to see.
+The previews use speed 10 rows/s and color change time 4 s, so that the changes are easy to see.
 To make them again, run this command in `tools/emulator` for each mode:
-`python3 -m ledemu --modes cloud --speed 20 --color-period 4 export --seconds 8 --out ../../docs/mode-cloud.png`.
+`python3 -m ledemu --modes cloud --speed 10 --color-period 4 export --seconds 8 --out ../../docs/mode-cloud.png`.
 
 ## Emulator
 
@@ -250,6 +250,7 @@ Dependabot checks the GitHub Actions and the Python tools in `requirements-dev.t
 - **`Lfsr32`** (`noise.*`) is a 32-bit linear-feedback shift register. It makes random bytes.
 - **`PerlinNoise`** (`noise.*`) makes 2-D gradient noise. X is the LED position. Y is time.
   The noise moves along Y in steps of 1/256 row, so the pattern moves smoothly also at very low speeds.
+  A smoothstep "fade" curve removes the corners at cell borders, so the movement does not jerk.
   It uses integer maths only (Q12 fixed point). The values are 0–4095.
   The effects add two noise layers: coarse (cell size 42 LEDs) and fine (cell size 11 LEDs).
 - **`Animation`** (`animation.*`) moves the noise by *speed × elapsed time*. Then the current mode
