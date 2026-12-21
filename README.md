@@ -159,9 +159,55 @@ Their settings are on the mode cards of the settings page.
 | 12 | `ocean shore` | Waves roll to the beach at the end of the strip, break into white foam, and the foam flows back. | set gap, wave speed |
 | 13 | `cell division` | A reaction–diffusion model: a cell grows and divides again and again until the strip is full. Then all cells but one die, and it starts again. | steps per second |
 
+<details><summary>Previews of modes 4–13 (8 s each, default settings)</summary>
+
+**4. `fireworks`**
+
+![The fireworks effect](docs/mode-fireworks.png)
+
+**5. `fireplace`**
+
+![The fireplace effect](docs/mode-fireplace.png)
+
+**6. `raindrops`**
+
+![The raindrops effect](docs/mode-raindrops.png)
+
+**7. `fireflies`**
+
+![The fireflies effect](docs/mode-fireflies.png)
+
+**8. `thunderstorm`**
+
+![The thunderstorm effect](docs/mode-thunderstorm.png)
+
+**9. `meteors`**
+
+![The meteors effect](docs/mode-meteors.png)
+
+**10. `lava lamp`**
+
+![The lava lamp effect](docs/mode-lava-lamp.png)
+
+**11. `pendulum wave`**
+
+![The pendulum wave effect](docs/mode-pendulum-wave.png)
+
+**12. `ocean shore`**
+
+![The ocean shore effect](docs/mode-ocean-shore.png)
+
+**13. `cell division`**
+
+![The cell division effect](docs/mode-cell-division.png)
+
+</details>
+
 The previews use speed 10 rows/s and color change time 4 s, so that the changes are easy to see.
 To make them again, run this command in `tools/emulator` for each mode:
 `python3 -m ledemu --modes cloud --speed 10 --color-period 4 export --seconds 8 --out ../../docs/mode-cloud.png`.
+For modes 4–13 use the default settings and `--mode-period 3600`, for example
+`python3 -m ledemu --modes "lava lamp" --mode-period 3600 export --seconds 8 --out ../../docs/mode-lava-lamp.png`.
 
 ## Emulator
 
@@ -196,7 +242,9 @@ When you change a setting on the page, the strip and the controls in the window 
 
 You can write an effect in Python first (`tools/emulator/ledemu/prototypes/`) and see it in the emulator.
 Select it in the **Source** list. When you like it, port it to C++ (see [Add a new effect](#add-a-new-effect)).
-`tools/emulator/compare_prototype.py` shows a prototype and its C++ port side by side, as a time-slice image.
+`tools/emulator/compare_prototype.py` shows a prototype and its C++ port side by side, as a time-slice image:
+`python3 compare_prototype.py "my effect" "my effect" 20 compare.png`.
+When the C++ port is good, remove the prototype. `sparkle.py` stays as an example.
 
 ## Add a new effect
 
