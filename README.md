@@ -64,7 +64,10 @@ The prebuilt binary ends up in `.pio/build/esp8266/firmware.bin`.
 
 1. Power the board. It starts a Wi-Fi access point:
    - SSID: `LED-Config`
-   - Password: `12345678`
+   - Password: the value of `AP_PASS` in your `secrets.ini`.
+   Before the first build, run `cp secrets.ini.example secrets.ini` and set your own password.
+   `secrets.ini` is git-ignored and `pio run` reads it automatically.
+   Without it, the build shows a warning and uses the placeholder password `change-me-please`.
 2. Connect from a phone or laptop. The settings page should pop up automatically; if it does not,
    open <http://192.168.4.1/>.
 3. Adjust:
