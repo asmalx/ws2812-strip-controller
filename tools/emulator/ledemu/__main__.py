@@ -20,6 +20,8 @@ def _parse(names: list[str]) -> argparse.Namespace:
     p.add_argument("--modes", default="cloud",
                    help="firmware modes to cycle, comma separated: " + ",".join(names))
     p.add_argument("--prototype", choices=sorted(PROTOTYPES), help="use a Python prototype mode")
+    p.add_argument("--web", type=int, nargs="?", const=8000, metavar="PORT",
+                   help="also serve the device settings page on http://127.0.0.1:PORT (default 8000)")
     sub = p.add_subparsers(dest="command")
     sub.add_parser("view", help="open the live window (default)")
     e = sub.add_parser("export", help="save an animation of the strip (animated PNG)")
@@ -58,6 +60,10 @@ def main() -> None:
         print(f"{count} frames -> {args.out}")
     else:
         from .viewer import run  # tkinter only when needed
+        if args.web:
+            from .web import serve
+            serve(sim, args.web)
+            print(f"Device settings page: http://127.0.0.1:{args.web}/")
         run(sim)
 
 

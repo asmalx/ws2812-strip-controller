@@ -1,0 +1,82 @@
+"""The device settings page, served by the emulator.
+
+It serves the real page from src/web_page.h with the same HTTP API as the
+firmware (GET /, /state, /set), so you change the emulator with the same
+page as the strip.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+from .engine import ROOT, clamp_settings, mode_names
+from .simulation import Simulation
+
+WEB_PAGE_H = ROOT / "src" / "web_page.h"
+
+
+def device_page() -> bytes:
+    """The HTML of the device settings page (the raw string in web_page.h)."""
+    match = re.search(r'R"HTML\((.*)\)HTML"', WEB_PAGE_H.read_text(), re.S)
+    if not match:
+        raise RuntimeError(f"no R\"HTML(...)HTML\" string in {WEB_PAGE_H}")
+    return match.group(1).encode()
+
+
+def state_json(sim: Simulation) -> bytes:
+    """The same JSON as WebPortal::handleState() in the firmware."""
+    s = sim.settings
+    return json.dumps({"speed": s.speed, "colorPeriodSec": s.color_period_sec,
+                       "modePeriodSec": s.mode_period_sec, "modesMask": s.modes_mask,
+                       "modes": mode_names()}, separators=(",", ":")).encode()
+
+
+def apply_query(sim: Simulation, query: str) -> None:
+    """Apply /set?sp=&cp=&mp=&mask= like WebPortal::handleSet(): missing keys stay."""
+    args = {k: v[0] for k, v in parse_qs(query).items()}
+
+    def number(key: str, current: int) -> int:
+        try:
+            return int(args[key]) if key in args else current
+        except ValueError:
+            return 0  # like String::toInt() on the device
+
+    s = sim.settings
+    sim.settings = clamp_settings(number("sp", s.speed), number("cp", s.color_period_sec),
+                                  number("mp", s.mode_period_sec), number("mask", s.modes_mask))
+
+
+def serve(sim: Simulation, port: int) -> ThreadingHTTPServer:
+    """Start the HTTP server in a background thread and return it."""
+    page = device_page()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            url = urlsplit(self.path)
+            if url.path == "/":
+                self.reply(200, "text/html", page)
+            elif url.path == "/state":
+                self.reply(200, "application/json", state_json(sim))
+            elif url.path == "/set":
+                apply_query(sim, url.query)
+                self.reply(200, "text/plain", b"OK")
+            else:
+                self.reply(404, "text/plain", b"Not found")
+
+        def reply(self, code: int, kind: str, body: bytes) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args) -> None:  # keep the terminal quiet
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server

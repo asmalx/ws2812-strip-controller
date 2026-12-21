@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import time
 import tkinter as tk
@@ -51,7 +52,7 @@ class Viewer:
         self.status = ttk.Label(root, font=("TkFixedFont", 10))
         self.status.pack(anchor="w", padx=8, pady=(0, 8))
         root.bind("<space>", lambda _e: self.toggle_pause())
-        self.speed_text.set(f"{sim.settings.speed / 100:.2f}")
+        self.show_settings()
         root.after(TICK_MS, self.tick)
 
     # ---- controls -------------------------------------------------------
@@ -95,9 +96,22 @@ class Viewer:
         self.source.trace_add("write", lambda *_: self.apply())
         ttk.Button(modes, text="Pause / run (space)", command=self.toggle_pause).pack(side="left", padx=8)
 
+    def show_settings(self) -> None:
+        """Move the controls to the current settings (they can change from the web page)."""
+        s = self.sim.settings
+        self.vars["speed"].set(speed_to_slider(s.speed))
+        self.vars["color_period_sec"].set(s.color_period_sec)
+        self.vars["mode_period_sec"].set(s.mode_period_sec)
+        for i, var in enumerate(self.mode_vars):
+            var.set(bool(s.modes_mask & (1 << i)))
+        self.speed_text.set(f"{s.speed / 100:.2f}")
+        self._shown = dataclasses.replace(s)
+
     def apply(self) -> None:
         s = self.sim.settings
-        s.speed = slider_to_speed(float(self.vars["speed"].get()))
+        pos = round(float(self.vars["speed"].get()))
+        if pos != speed_to_slider(s.speed):  # keep the exact value if the slider did not move
+            s.speed = slider_to_speed(pos)
         self.speed_text.set(f"{s.speed / 100:.2f}")
         s.color_period_sec = int(float(self.vars["color_period_sec"].get()))
         s.mode_period_sec = int(float(self.vars["mode_period_sec"].get()))
@@ -105,6 +119,7 @@ class Viewer:
         s.modes_mask = mask or 1
         source = self.source.get()
         self.sim.prototype = None if source == FIRMWARE else source
+        self._shown = dataclasses.replace(s)
 
     def toggle_pause(self) -> None:
         self.paused = not self.paused
@@ -119,6 +134,8 @@ class Viewer:
             if frames:  # show only the newest frame; older ones were too fast for the screen
                 for item, c in zip(self.leds, frames[-1]):
                     self.canvas.itemconfigure(item, fill=_hex(c))
+        if self.sim.settings != self._shown:
+            self.show_settings()
         self.update_status()
         self.root.after(TICK_MS, self.tick)
 

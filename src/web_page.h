@@ -53,7 +53,8 @@ static const char WEB_PAGE[] PROGMEM = R"HTML(
 const SPEED_MAX = 5000;
 const sliderToSpeed = pos => Math.round(Math.pow(SPEED_MAX, pos / 1000));
 const speedToSlider = speed => Math.round(1000 * Math.log(speed) / Math.log(SPEED_MAX));
-const showSpeed = () => spVal.textContent = (sliderToSpeed(sp.value) / 100).toFixed(2);
+let speed = 500; // exact value; the slider position is rounded
+const showSpeed = () => spVal.textContent = (speed / 100).toFixed(2);
 
 function modeBoxes() {
   return [...modes.querySelectorAll('input')];
@@ -62,7 +63,8 @@ function modeBoxes() {
 async function getState() {
   const r = await fetch('/state', { cache: 'no-store' });
   const s = await r.json();
-  sp.value = speedToSlider(s.speed);
+  speed = s.speed;
+  sp.value = speedToSlider(speed);
   cp.value = s.colorPeriodSec;
   mp.value = s.modePeriodSec;
   // One checkbox per mode name from the firmware.
@@ -83,14 +85,14 @@ function scheduleSend() {
 
 async function sendState() {
   const mask = modeBoxes().reduce((m, box, i) => box.checked ? m | (1 << i) : m, 0);
-  const url = `/set?sp=${sliderToSpeed(sp.value)}&cp=${cp.value}&mp=${mp.value}&mask=${mask}`;
+  const url = `/set?sp=${speed}&cp=${cp.value}&mp=${mp.value}&mask=${mask}`;
   await fetch(url, { method: 'GET', cache: 'no-store' });
   showSpeed();
   cpVal.textContent = cp.value;
   mpVal.textContent = mp.value;
 }
 
-sp.oninput = scheduleSend;
+sp.oninput = () => { speed = sliderToSpeed(sp.value); showSpeed(); scheduleSend(); };
 cp.oninput = scheduleSend;
 mp.oninput = scheduleSend;
 

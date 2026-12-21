@@ -144,6 +144,7 @@ You need Python 3.10 or later with tkinter, and `g++`. You do not need `pip inst
 cd tools/emulator
 python3 -m ledemu                                       # open the live window
 python3 -m ledemu --modes cloud,bicolor --mode-period 5 # start with other settings
+python3 -m ledemu --web                                 # also serve the device settings page
 python3 -m ledemu export --seconds 10 --out effect.png  # save an animation (animated PNG)
 python3 -m ledemu --help                                # all options
 ```
@@ -153,6 +154,10 @@ The window shows the strip as it looks in real life. The controls are the same a
 - **Time scale**: runs the simulation faster, so you can see slow color changes.
 - **Mode**: selects the firmware effects or a Python prototype effect.
 - **Space**: pauses and continues.
+
+With `--web`, the emulator also serves the settings page of the device on <http://127.0.0.1:8000/>
+(use `--web 9000` for another port). It is the same page (`src/web_page.h`) with the same HTTP API and limits.
+When you change a setting on the page, the strip and the controls in the window change too.
 
 ## Add a new effect
 
@@ -281,7 +286,8 @@ src/                    ESP8266 code
   web_portal.*            Wi-Fi access point, captive portal, HTTP API
   web_page.h              settings page (HTML)
 test/                   unit tests for lib/effects
-tools/emulator/         Python emulator: ledemu package, C interface, tests
+tools/emulator/         Python emulator: ledemu package (engine, simulation, window, web page,
+                        animated PNG export), C interface, tests
 scripts/coverage.sh     unit tests and coverage report
 docs/                   images for this README
 .github/                CI/CD workflows, Dependabot, pull request template
