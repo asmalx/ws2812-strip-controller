@@ -51,6 +51,7 @@ Tips:
 ## Building and flashing
 
 Requires [PlatformIO](https://platformio.org/) (CLI or the VS Code extension).
+To install the same tool versions as CI: `pip install -r requirements-dev.txt`.
 
 ```bash
 pio run                     # build
@@ -72,6 +73,27 @@ scripts/coverage.sh         # run the tests and make coverage/index.html (needs 
 The coverage script fails if line coverage of `lib/` goes below 90 %.
 Regression tests lock the exact output of each effect. If you change an effect on purpose,
 update the expected checksums in `test/test_animation/test_main.cpp`.
+
+## CI/CD
+
+GitHub Actions runs on every pull request and on every push to `main`:
+
+| Job | What it does |
+|-----|--------------|
+| Unit tests and coverage | Runs `scripts/coverage.sh`. Puts the coverage summary on the run page and uploads the HTML report. |
+| Build firmware | Runs `pio run -e esp8266` and uploads `firmware.bin`. |
+
+To make a release, push a version tag:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The release workflow runs CI, builds the firmware and publishes a GitHub release with the `.bin` file.
+The release binary uses the placeholder Wi-Fi password. For real use, build it yourself with your `secrets.ini`.
+
+Dependabot checks the GitHub Actions and the Python tools (`requirements-dev.txt`) every month.
 
 ## Usage
 
