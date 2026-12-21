@@ -1,19 +1,25 @@
-// Fireflies: they blink at random, then slowly learn to blink together.
-// Each firefly has an inner clock (phase 0..1). When the clock reaches 1, it
-// blinks and starts again. A blink pushes the clocks of near fireflies a little
-// forward (pulse coupling). After each round they fly to new places and start again.
+// Twinkle: lights that fade in and out, each with its own inner clock.
+// Each light has a phase 0..1. When the phase reaches 1, the light blinks: it
+// fades in, then slowly out. A blink can push the clocks of near lights a little
+// forward (pulse coupling), so they slowly learn to blink together, like fireflies.
+// With no coupling, they are independent twinkle lights, like a string of holiday lights.
+// Every 90 s the lights move to new places and start again.
 //
-// Settings: 0 coupling (1/100: phase push from a blink at distance 0),
-//           1 reach (LEDs: the push gets weaker with distance), 2 round (s).
+// Settings: 0 sync (1/100: phase push from a blink at distance 0; 0 = independent),
+//           1 reach (LEDs: the push gets weaker with distance), 2 lights (% of the LEDs),
+//           3 period (1/10 s between blinks), 4 fade in (% of the period),
+//           5 colors: 0 fireflies (yellow-green, they fly a little), 1 warm white,
+//             2 near the main colour, 3 many colours.
 #include "kit.h"
 
 namespace
 {
-constexpr uint8_t MAX_FLIES = 32; // one per 8 LEDs, at least 4
-constexpr uint32_t PHASE_ONE = 1UL << 24; // phase 1.0, Q24
-constexpr uint16_t ON_MS = 80;            // fast on ...
-constexpr uint16_t OFF_MS = 350;          // ... slow off (exp time)
-constexpr uint16_t LONG_AGO = 10000;      // ms; since-blink time stops here
+constexpr uint8_t MAX_LIGHTS = 255;
+constexpr uint8_t MIN_LIGHTS = 4;
+constexpr uint32_t ROUND_MS = 90000;
+constexpr uint16_t LONG_AGO = 10000; // ms; since-blink time stops here
+const Rgb WARM_WHITE = {255, 170, 80};
+const Rgb WHITE = {255, 255, 255};
 
 // 255 * exp(-i / 8), i = 0..64.
 const uint8_t EXP_TABLE[65] = {
@@ -32,116 +38,172 @@ uint8_t expNeg(uint32_t x)
     return (uint8_t)(EXP_TABLE[i] - (((EXP_TABLE[i] - EXP_TABLE[i + 1]) * frac) >> 5));
 }
 
-struct Firefly
-{
-    int32_t x;           // Q16 (more than Q8, for the slow random walk)
-    uint32_t phase;      // Q24, 1.0 = blink
-    uint16_t rate;       // phase per ms: PHASE_ONE / period
-    uint16_t sinceBlink; // ms, stops at LONG_AGO
-    bool queued;         // in the list of flies that blink in this frame
-};
+// The lights, as separate arrays (no padding).
+uint16_t posQ8[MAX_LIGHTS];     // position, Q8
+uint16_t phase[MAX_LIGHTS];     // Q16: 65536 = blink
+uint16_t sinceBlink[MAX_LIGHTS]; // ms, stops at LONG_AGO
+uint8_t speed[MAX_LIGHTS];      // the clock runs at 0.85 + 0.3 * speed / 256 of the period
+uint8_t tint[MAX_LIGHTS];       // random colour of this blink
+bool queued[MAX_LIGHTS];        // in the list of lights that blink in this frame
+uint8_t lightCount;
+uint32_t clockMs;               // time in this round
 
-Firefly flies[MAX_FLIES];
-uint8_t flyCount;
-uint32_t clockMs; // time in this round
-
-void scatter(const Frame &f)
+void scatter(const Frame &f, uint8_t count, bool onLeds)
 {
     Lfsr32 &rng = *f.rng;
-    flyCount = f.ledCount / 8 < 4 ? 4 : f.ledCount / 8;
-    for (uint8_t k = 0; k < flyCount; k++)
+    const uint8_t n = f.ledCount;
+    lightCount = count;
+    for (uint8_t k = 0; k < count; k++)
     {
-        Firefly &fly = flies[k];
-        fly.x = randomRange(rng, 0, (f.ledCount - 1) * 256) << 8;
-        fly.phase = (uint32_t)randomRange(rng, 0, 65535) << 8;
-        fly.rate = (uint16_t)(PHASE_ONE / (uint32_t)randomRange(rng, 1800, 2200)); // period 1.8..2.2 s
-        fly.sinceBlink = LONG_AGO;
-        fly.queued = false;
+        // Spread evenly: one light in each part of the strip, at a random place in it.
+        uint32_t x = ((uint32_t)k * n * 256 + (uint32_t)randomRange(rng, 0, n * 256 - 1)) / count;
+        if (onLeds) // lights of a string sit on the LEDs
+            x &= ~0xFFu;
+        posQ8[k] = (uint16_t)x;
+        phase[k] = (uint16_t)randomRange(rng, 0, 65535);
+        sinceBlink[k] = LONG_AGO;
+        speed[k] = rng.nextByte();
+        tint[k] = rng.nextByte();
+        queued[k] = false;
     }
 }
 
-// Random step of about gauss(0, 0.4 LED/s) * dt, in Q16.
+// Random step of about gauss(0, 0.4 LED/s) * dt, in Q8, rounded at random (no drift).
 int32_t walkStep(Lfsr32 &rng, uint16_t dtMs)
 {
     // The sum of 4 random bytes is close to a bell curve: mean 510, deviation 147.8.
     const int32_t g = rng.nextByte() + rng.nextByte() + rng.nextByte() + rng.nextByte() - 510;
-    return g * dtMs * 727 / 4096; // 0.4 * 65536 / 1000 / 147.8 = 727 / 4096
+    const int32_t stepQ16 = g * dtMs * 727 / 4096; // 0.4 * 65536 / 1000 / 147.8 = 727 / 4096
+    return (stepQ16 + rng.nextByte()) >> 8;
 }
 
-// Blink the flies in 'queue'. A blink pushes the phase of the others forward;
-// a pushed fly that reaches 1 blinks too in the same frame.
-void blink(const Frame &f, uint8_t *queue, uint8_t queued)
+// Blink the lights in 'queue'. A blink pushes the phase of the others forward;
+// a pushed light that reaches 1 blinks too in the same frame.
+void blink(const Frame &f, uint8_t *queue, uint16_t queuedCount)
 {
-    const uint32_t couplingQ24 = (uint32_t)f.params[0] * 658; // coupling / 100 / 255, Q24
-    const uint16_t reach = (uint16_t)f.params[1];
-    while (queued > 0)
+    const uint32_t pushScale = (uint32_t)f.params[0] * 658; // sync / 100 / 255, Q24
+    const uint32_t reachInv = 65536 / (uint32_t)f.params[1];   // 1 / reach, Q16
+    while (queuedCount > 0)
     {
-        Firefly &fly = flies[queue[--queued]];
-        fly.queued = false;
-        fly.phase = 0;
-        fly.sinceBlink = 0;
-        for (uint8_t k = 0; k < flyCount; k++)
+        const uint8_t k = queue[--queuedCount];
+        queued[k] = false;
+        phase[k] = 0;
+        sinceBlink[k] = 0;
+        tint[k] = f.rng->nextByte();
+        if (pushScale == 0)
+            continue;
+        for (uint8_t j = 0; j < lightCount; j++)
         {
-            Firefly &other = flies[k];
-            if (other.phase == 0)
+            if (phase[j] == 0 || queued[j])
                 continue;
-            const int32_t dx = (other.x - fly.x) >> 8; // Q8
-            other.phase += couplingQ24 * expNeg((uint32_t)(dx < 0 ? -dx : dx) / reach);
-            if (other.phase >= PHASE_ONE && !other.queued)
+            const int32_t dx = (int32_t)posQ8[j] - posQ8[k];
+            const uint8_t near = expNeg((uint32_t)(dx < 0 ? -dx : dx) * reachInv >> 16);
+            const uint32_t p = phase[j] + (pushScale * near >> 8);
+            if (p >= 65536)
             {
-                other.queued = true;
-                queue[queued++] = k;
+                phase[j] = 65535;
+                queued[j] = true;
+                queue[queuedCount++] = j;
+            }
+            else
+            {
+                phase[j] = (uint16_t)p;
             }
         }
     }
 }
-} // namespace
 
-void renderFireflies(const Frame &f, Rgb *out)
+void render(const Frame &f, Rgb *out)
 {
-    if (f.start)
-    {
-        clockMs = 0;
-        scatter(f);
-    }
+    const uint8_t n = f.ledCount;
+    const uint8_t colors = (uint8_t)f.params[5];
+    const bool fireflies = colors == 0;
+    uint16_t count = (uint16_t)((uint32_t)n * f.params[2] / 100);
+    count = count < MIN_LIGHTS ? MIN_LIGHTS : (count > MAX_LIGHTS ? MAX_LIGHTS : count);
+
     clockMs += f.dtMs;
-    if (clockMs > (uint32_t)f.params[2] * 1000)
+    if (f.start || clockMs > ROUND_MS || count != lightCount)
     {
         clockMs = 0;
-        scatter(f);
+        scatter(f, (uint8_t)count, !fireflies);
     }
 
-    uint8_t queue[MAX_FLIES];
-    uint8_t queued = 0;
-    const int32_t maxX = (f.ledCount - 1) << 16;
-    for (uint8_t k = 0; k < flyCount; k++)
+    // Per frame: the clock speed, the fade-in and fade-out times.
+    const uint32_t periodMs = (uint32_t)f.params[3] * 100;
+    const uint32_t baseRate = (1UL << 24) / periodMs;                   // phase per ms, Q24
+    uint32_t riseMs = periodMs * f.params[4] / 100;
+    riseMs = riseMs < 1 ? 1 : riseMs;
+    const uint32_t riseInv = (255UL << 16) / riseMs;                    // 255 / rise, Q16
+    const uint32_t decay = 262144 / (periodMs * 175 / 1000);            // 1 / (0.175 period), Q18
+
+    const Rgb firefly = hsvToRgb(360, 220, 255); // yellow-green
+    uint8_t queue[MAX_LIGHTS];
+    uint16_t queuedCount = 0;
+    const int32_t maxX = (n - 1) * 256;
+    for (uint8_t k = 0; k < lightCount; k++)
     {
-        Firefly &fly = flies[k];
-        fly.sinceBlink = (uint16_t)(fly.sinceBlink + f.dtMs > LONG_AGO ? LONG_AGO : fly.sinceBlink + f.dtMs);
-        fly.phase += (uint32_t)fly.rate * f.dtMs;
-        fly.x += walkStep(*f.rng, f.dtMs); // slow random walk
-        fly.x = fly.x < 0 ? 0 : (fly.x > maxX ? maxX : fly.x);
-        if (fly.phase >= PHASE_ONE)
+        const uint32_t t = sinceBlink[k] + f.dtMs;
+        sinceBlink[k] = (uint16_t)(t > LONG_AGO ? LONG_AGO : t);
+        const uint32_t rate = baseRate * (218 + (speed[k] * 77 >> 8)) >> 8; // 0.85..1.15 x
+        const uint32_t p = phase[k] + (rate * f.dtMs >> 8);
+        if (fireflies) // fireflies fly a slow random walk
         {
-            fly.queued = true;
-            queue[queued++] = k;
+            const int32_t x = posQ8[k] + walkStep(*f.rng, f.dtMs);
+            posQ8[k] = (uint16_t)(x < 0 ? 0 : (x > maxX ? maxX : x));
+        }
+        if (p >= 65536)
+        {
+            phase[k] = 65535;
+            queued[k] = true;
+            queue[queuedCount++] = k;
+        }
+        else
+        {
+            phase[k] = (uint16_t)p;
         }
     }
-    blink(f, queue, queued);
+    blink(f, queue, queuedCount);
 
-    const Rgb color = hsvToRgb(360, 220, 255); // yellow-green
-    for (uint8_t k = 0; k < flyCount; k++)
+    for (uint8_t k = 0; k < lightCount; k++)
     {
-        const Firefly &fly = flies[k];
-        const uint16_t t = fly.sinceBlink;
-        const uint8_t glow = t < ON_MS ? (uint8_t)(t * 255 / ON_MS) : expNeg((uint32_t)(t - ON_MS) * 731 >> 10);
-        const int32_t x = fly.x >> 8; // Q8
-        addLightAt(out, f.ledCount, x, color, glow);
-        addLightAt(out, f.ledCount, x - 256, color, (uint8_t)(glow * 38 >> 8)); // 15 % on each side
-        addLightAt(out, f.ledCount, x + 256, color, (uint8_t)(glow * 38 >> 8));
+        // Fade in (squared), then fade out: exp(-t / (0.175 period)).
+        const uint32_t t = sinceBlink[k];
+        uint8_t glow;
+        if (t < riseMs)
+        {
+            const uint32_t x = t * riseInv >> 16; // 0..255
+            glow = (uint8_t)(x * x >> 8);
+        }
+        else
+        {
+            glow = expNeg((t - riseMs) * decay >> 10);
+        }
+        if (glow == 0)
+            continue;
+
+        if (fireflies)
+        {
+            const int32_t x = posQ8[k];
+            addLightAt(out, n, x, firefly, glow);
+            addLightAt(out, n, x - 256, firefly, (uint8_t)(glow * 38 >> 8)); // 15 % on each side
+            addLightAt(out, n, x + 256, firefly, (uint8_t)(glow * 38 >> 8));
+            continue;
+        }
+        Rgb color;
+        if (colors == 1)
+            color = WARM_WHITE;
+        else if (colors == 2)
+            color = hsvToRgb(wrapHue((int32_t)f.hue + (tint[k] * 200 >> 8) - 100), 220, 255);
+        else
+            color = hsvToRgb((uint16_t)(tint[k] * 6), 240, 255);
+        // Bright lights go a little to white, like real bulbs.
+        addLightAt(out, n, posQ8[k], mixColor(color, WHITE, glow >> 2), glow);
     }
 }
+} // namespace
 
 // {name, min, max, default, decimals, flags, random min, random max}
-extern const Mode TWINKLE = {"twinkle", renderFireflies,
-    {{"coupling", 0, 40, 12, 2, 0, 0, 25}, {"reach (LEDs)", 3, 100, 30, 0, 0, 10, 60}, {"round (s)", 20, 300, 90, 0, 0, 40, 180}}};
+extern const Mode TWINKLE = {"twinkle", render,
+    {{"sync", 0, 40, 12, 2, 0, 0, 25}, {"reach (LEDs)", 3, 100, 30, 0, 0, 10, 60},
+     {"lights (%)", 3, 100, 12, 0, 0, 12, 60}, {"period (s)", 5, 60, 20, 1, 0, 15, 30},
+     {"fade in (%)", 1, 50, 4, 0, 0, 3, 30}, {"colors", 0, 3, 0, 0, 0, 0, 3}}};
