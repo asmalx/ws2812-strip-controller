@@ -19,20 +19,12 @@ uint8_t Lfsr32::nextByte()
 }
 
 PerlinNoise::PerlinNoise(Lfsr32 &rng, uint8_t width, uint8_t cellSize)
-    : rng_(rng), width_(width), cellSize_(cellSize < 2 ? 2 : cellSize)
+    : rng_(rng),
+      width_(width),
+      cellSize_(cellSize < 2 ? 2 : cellSize),
+      nodeCount_((uint8_t)(width_ / cellSize_ + 2)),
+      gradientLength_((1 << 15) / cellSize_)
 {
-    nodeCount_ = width_ / cellSize_ + 2;
-
-    // Scale gradients so that a dot product fills a 15-bit range in any cell size.
-    const int16_t scale = (int16_t)((1 << 15) / cellSize_);
-    const int16_t gx[4] = {0, (int16_t)-scale, scale, 0};
-    const int16_t gy[4] = {(int16_t)-scale, 0, 0, scale};
-    for (uint8_t i = 0; i < 4; i++)
-    {
-        gx_[i] = gx[i];
-        gy_[i] = gy[i];
-    }
-
     shiftNodes();
     shiftNodes();
 }
@@ -61,15 +53,27 @@ void PerlinNoise::shiftNodes()
     }
 }
 
+// Dot product of a gradient (direction 0..3: down, left, right, up) and (dx, dy).
+int32_t PerlinNoise::dot(uint8_t direction, int32_t dx, int32_t dy) const
+{
+    switch (direction)
+    {
+    case 0: return -dy * gradientLength_;
+    case 1: return -dx * gradientLength_;
+    case 2: return dx * gradientLength_;
+    default: return dy * gradientLength_;
+    }
+}
+
 uint16_t PerlinNoise::valueAt(uint8_t x, uint8_t y, uint8_t cell) const
 {
     const int32_t n = cellSize_;
 
     // Dot products: corner gradient . (point - corner).
-    const int32_t top0 = gx_[a1_[cell]] * x + gy_[a1_[cell]] * (y - n);
-    const int32_t top1 = gx_[a1_[cell + 1]] * (x - n) + gy_[a1_[cell + 1]] * (y - n);
-    const int32_t bottom0 = gx_[a0_[cell]] * x + gy_[a0_[cell]] * y;
-    const int32_t bottom1 = gx_[a0_[cell + 1]] * (x - n) + gy_[a0_[cell + 1]] * y;
+    const int32_t bottom0 = dot(a0_[cell], x, y);
+    const int32_t bottom1 = dot(a0_[cell + 1], x - n, y);
+    const int32_t top0 = dot(a1_[cell], x, y - n);
+    const int32_t top1 = dot(a1_[cell + 1], x - n, y - n);
 
     // Interpolate along X, then along Y.
     const int32_t bottom = bottom0 * (n - x) + bottom1 * x;

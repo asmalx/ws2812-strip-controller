@@ -33,7 +33,9 @@ def main() -> None:
     args = _parse()
     sim = Simulation(args.leds, args.seed)
     s = sim.settings
-    s.frame_rate_hz, s.color_period_sec, s.mode_period_sec = args.fps, args.color_period, args.mode_period
+    s.frame_rate_hz = args.fps
+    s.color_period_sec = args.color_period
+    s.mode_period_sec = args.mode_period
     try:
         s.modes_mask = sum(1 << MODE_NAMES.index(m.strip()) for m in args.modes.split(","))
     except ValueError:

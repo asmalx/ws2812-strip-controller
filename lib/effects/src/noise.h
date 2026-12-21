@@ -53,6 +53,7 @@ public:
 
 private:
     void shiftNodes();
+    int32_t dot(uint8_t direction, int32_t dx, int32_t dy) const;
     uint16_t valueAt(uint8_t x, uint8_t y, uint8_t cell) const;
 
     Lfsr32 &rng_;
@@ -60,10 +61,7 @@ private:
     uint8_t cellSize_;
     uint8_t nodeCount_;
     uint8_t y_ = 0;
-
-    // Direction index (0..3) -> gradient vector, scaled to a 15-bit range.
-    int16_t gx_[4];
-    int16_t gy_[4];
+    int32_t gradientLength_; // so that a dot product fills a 15-bit range
 
     uint8_t a0_[MAX_NODES]; // gradient directions of the current node row
     uint8_t a1_[MAX_NODES]; // gradient directions of the next node row
