@@ -61,6 +61,7 @@ def _load() -> ctypes.CDLL:
         "anim_free": ([p], None),
         "anim_update": ([p, u32, u16, u16, u16, u8], None),
         "anim_render": ([p, u8p], None),
+        "settings_clamp": ([ctypes.c_int32] * 4 + [u16p], None),
         "mode_count": ([], u8),
         "mode_name": ([u8], ctypes.c_char_p),
         "anim_mode": ([p], u8),
@@ -82,6 +83,18 @@ def dll() -> ctypes.CDLL:
     if _dll is None:
         _dll = _load()
     return _dll
+
+
+def clamp_settings(speed: int, color_period_sec: int, mode_period_sec: int,
+                   modes_mask: int) -> Settings:
+    """Settings limited with the firmware rules, as GET /set does on the device."""
+    def i32(v: int) -> int:
+        return max(-2**31, min(2**31 - 1, v))
+
+    out = (ctypes.c_uint16 * 4)()
+    dll().settings_clamp(i32(speed), i32(color_period_sec), i32(mode_period_sec),
+                         i32(modes_mask), out)
+    return Settings(*out)
 
 
 def mode_names() -> list[str]:

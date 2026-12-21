@@ -22,6 +22,22 @@ extern "C"
         a->update(nowMs, s);
     }
 
+    // Clamp settings with the firmware rules (Settings::set*). out: speed,
+    // colour period, mode period, modes mask.
+    void settings_clamp(int32_t speed, int32_t colorPeriodSec, int32_t modePeriodSec,
+                        int32_t modesMask, uint16_t *out)
+    {
+        Settings s;
+        s.setSpeed(speed);
+        s.setColorPeriod(colorPeriodSec);
+        s.setModePeriod(modePeriodSec);
+        s.setModesMask(modesMask);
+        out[0] = s.speed;
+        out[1] = s.colorPeriodSec;
+        out[2] = s.modePeriodSec;
+        out[3] = s.modesMask;
+    }
+
     // rgb: ledCount * 3 bytes (R, G, B per LED).
     void anim_render(Animation *a, uint8_t *rgb)
     {

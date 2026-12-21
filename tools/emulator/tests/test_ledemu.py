@@ -1,8 +1,10 @@
 """Emulator tests. Run from tools/emulator: python -m unittest -v"""
 
+import json
 import struct
 import tempfile
 import unittest
+import urllib.request
 import zlib
 from pathlib import Path
 
@@ -11,6 +13,7 @@ from ledemu.engine import hsv_to_rgb
 from ledemu.__main__ import export
 from ledemu.apng import strip_image, write_apng
 from ledemu.simulation import Simulation
+from ledemu.web import apply_query, device_page, serve, state_json
 
 # The same checksums as test_render_regression in test/test_animation.
 FIRMWARE_HASHES = [0xE40E31E0, 0x9708DE8E, 0xFF47B8E7]
@@ -156,6 +159,42 @@ class ApngTest(unittest.TestCase):
         delay, _ = struct.unpack(">HH", chunks[2][1][20:24])
         self.assertEqual(26, frames)  # 51 frames at 50 fps, every 2nd kept
         self.assertEqual(40, delay)   # 2 / 50 s
+
+
+class WebTest(unittest.TestCase):
+    def test_serves_the_device_page(self):
+        page = device_page()
+        self.assertIn(b"<title>LED Config</title>", page)
+        self.assertIn(b"/set?sp=", page)
+
+    def test_state_has_the_firmware_keys(self):
+        state = json.loads(state_json(Simulation(5)))
+        self.assertEqual({"speed": 500, "colorPeriodSec": 6, "modePeriodSec": 10, "modesMask": 1,
+                          "modes": mode_names()}, state)
+
+    def test_set_uses_the_firmware_limits(self):
+        sim = Simulation(5)
+        apply_query(sim, "sp=99999&mask=0")
+        self.assertEqual((5000, 6, 10, 1), (sim.settings.speed, sim.settings.color_period_sec,
+                                            sim.settings.mode_period_sec, sim.settings.modes_mask))
+        apply_query(sim, "cp=abc&mp=20&mask=6")  # bad number -> 0 -> minimum, like toInt()
+        self.assertEqual((5000, 1, 20, 6), (sim.settings.speed, sim.settings.color_period_sec,
+                                            sim.settings.mode_period_sec, sim.settings.modes_mask))
+
+    def test_http_round_trip(self):
+        sim = Simulation(5)
+        server = serve(sim, 0)  # port 0: any free port
+        try:
+            base = f"http://127.0.0.1:{server.server_address[1]}"
+            with urllib.request.urlopen(base + "/set?sp=42&mask=3") as r:
+                self.assertEqual(b"OK", r.read())
+            with urllib.request.urlopen(base + "/state") as r:
+                state = json.loads(r.read())
+            self.assertEqual((42, 3), (state["speed"], state["modesMask"]))
+            self.assertEqual(42, sim.settings.speed)
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":
