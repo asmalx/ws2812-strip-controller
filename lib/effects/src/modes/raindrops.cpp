@@ -28,14 +28,6 @@ uint8_t expNeg(uint32_t x)
     return (uint8_t)(EXP_TABLE[i] - (((EXP_TABLE[i] - EXP_TABLE[i + 1]) * frac) >> 5));
 }
 
-// True if a drop falls in this frame, for a rate in 1/100 drops per second.
-// (eventInFrame() in kit.h overflows: randomRange() needs a range < 65536.)
-bool dropInFrame(Lfsr32 &rng, uint16_t ratePer100s, uint16_t dtMs)
-{
-    const uint32_t r = ((uint32_t)rng.nextByte() << 8) | rng.nextByte(); // 0..65535
-    return r < ((uint32_t)ratePer100s * dtMs * 671 >> 10);              // rate * dt * 65536 / 100000
-}
-
 struct Drop
 {
     bool active;
@@ -92,7 +84,7 @@ void renderRaindrops(const Frame &f, Rgb *out)
             d.active = false;
     }
 
-    if (dropInFrame(*f.rng, (uint16_t)(f.params[0] * 10), f.dtMs))
+    if (eventInFrame(*f.rng, (uint16_t)(f.params[0] * 10), f.dtMs))
         addDrop(f);
 
     for (uint8_t i = 0; i < f.ledCount; i++) // dark water, moved a little by the noise

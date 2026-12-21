@@ -23,7 +23,10 @@ inline bool chance(Lfsr32 &rng, uint16_t perMille)
 // True if an event happens in a frame of dtMs, for a rate in 1/100 events per second (150 = 1.5/s).
 inline bool eventInFrame(Lfsr32 &rng, uint16_t ratePer100s, uint16_t dtMs)
 {
-    return randomRange(rng, 0, 99999) < (int32_t)ratePer100s * dtMs;
+    // Chance = rate * dt / 100000. Compare a 16-bit random number with
+    // rate * dt * 65536 / 100000 (671 / 1024 = 0.6553). Fits in 32 bits for rate * dt < 6 400 000.
+    const uint32_t r = ((uint32_t)rng.nextByte() << 8) | rng.nextByte();
+    return r < ((uint32_t)ratePer100s * dtMs * 671 >> 10);
 }
 
 inline uint8_t add8(uint8_t a, uint16_t b)
