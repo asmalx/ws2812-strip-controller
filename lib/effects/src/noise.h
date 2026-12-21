@@ -24,7 +24,8 @@ The grid has one random gradient per node, in one of 4 directions:
 up, down, left or right. In a cell, each output value is:
   1. the dot product of every corner gradient and the vector from that
      corner to the point;
-  2. an interpolation of the 4 products along X, then along Y;
+  2. an interpolation of the 4 products along X, then along Y. The weights
+     use a smoothstep "fade" curve, so the pattern has no corners at cell borders;
   3. a rescale into 0..4095 (12 bits).
 Positions in a cell are fixed point: 0..4096 means 0..1 cell (Q12).
 
@@ -57,7 +58,7 @@ public:
 
 private:
     void shiftNodes();
-    uint16_t valueAt(int32_t u, int32_t v, uint8_t cell) const;
+    uint16_t valueAt(int32_t u, int32_t v, int32_t fadeV, uint8_t cell) const;
 
     Lfsr32 &rng_;
     uint8_t width_;

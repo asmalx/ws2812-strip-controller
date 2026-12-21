@@ -43,9 +43,9 @@ static uint32_t renderHash(uint8_t mode)
 void test_render_regression()
 {
     // If an intended change to an effect breaks this, update the values.
-    TEST_ASSERT_EQUAL_HEX32(0x8562fa98, renderHash(CLOUD));
-    TEST_ASSERT_EQUAL_HEX32(0x44aec1a8, renderHash(BICOLOR));
-    TEST_ASSERT_EQUAL_HEX32(0x28566c73, renderHash(SATURATION));
+    TEST_ASSERT_EQUAL_HEX32(0xe40e31e0, renderHash(CLOUD));
+    TEST_ASSERT_EQUAL_HEX32(0x9708de8e, renderHash(BICOLOR));
+    TEST_ASSERT_EQUAL_HEX32(0xff47b8e7, renderHash(SATURATION));
 }
 
 void test_mode_table()
