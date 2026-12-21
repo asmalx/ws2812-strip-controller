@@ -19,7 +19,7 @@ static const uint16_t HSV_HUE_STEPS = 1536;
 static const uint16_t HSV_HUE_MAX   = 1535;
 
 // ------------------------ AP/UI ------------------------
-// Captive portal AP (from your current AccessPoint files)
+// Captive portal AP
 AccessPoint ap("LED-Config", "12345678");
 
 // ------------------------ RNG / PERLIN / LED ------------------------
@@ -55,43 +55,54 @@ static inline uint16_t randHueCenter() {
 }
 
 // ------------------------ HUE CENTER DRIFT ------------------------
+// The theme hue moves from hueFrom to hueTarget along the shorter way round
+// the colour wheel, taking exactly colorPeriodSec, with an ease-in/ease-out
+// (smoothstep) curve. Then a new random target is chosen.
 static uint16_t hueC      = 0;
+static uint16_t hueFrom   = 0;
 static uint16_t hueTarget = 0;
-static uint32_t lastHueUpdateMs = 0;
+static uint32_t hueStartMs = 0;
+
+// Shortest signed distance from a to b on the 0..1535 hue circle.
+static inline int16_t hueDelta(uint16_t a, uint16_t b)
+{
+    int16_t d = (int16_t)b - (int16_t)a;
+    if (d >  (int16_t)(HSV_HUE_STEPS / 2)) d -= HSV_HUE_STEPS;
+    if (d < -(int16_t)(HSV_HUE_STEPS / 2)) d += HSV_HUE_STEPS;
+    return d;
+}
+
+// smoothstep in Q16: p in [0..65536] -> 3p^2 - 2p^3, result in [0..65536]
+static inline uint32_t smoothstepQ16(uint32_t p)
+{
+    const uint64_t p2 = ((uint64_t)p * p) >> 16;
+    const uint64_t p3 = (p2 * p) >> 16;
+    return (uint32_t)(3 * p2 - 2 * p3);
+}
+
+static void startHueTransition(uint32_t tNow)
+{
+    hueFrom = hueC;
+    hueTarget = randHueCenter();
+    hueStartMs = tNow;
+}
 
 static void updateHueCenter(uint32_t tNow, uint16_t colorPeriodSec)
 {
-    // Transition time to new random hue center (seconds, not precise by design)
     uint32_t periodMs = (uint32_t)colorPeriodSec * 1000UL;
     if (periodMs < 1000UL) periodMs = 1000UL;
 
-    static bool initialized = false;
-    if (!initialized) {
-        hueC = randHueCenter();
-        hueTarget = randHueCenter();
-        initialized = true;
+    const uint32_t elapsed = tNow - hueStartMs;
+    if (elapsed >= periodMs) {
+        hueC = hueTarget;
+        startHueTransition(tNow);
+        return;
     }
-    if (hueC == hueTarget) hueTarget = randHueCenter();
 
-    // Update step every 50ms to keep CPU predictable under Wi-Fi
-    if ((tNow - lastHueUpdateMs) < 50) return;
-    lastHueUpdateMs = tNow;
-
-    int16_t d = (int16_t)hueTarget - (int16_t)hueC;
-    if (d > (int16_t)(HSV_HUE_STEPS / 2))  d -= HSV_HUE_STEPS;
-    if (d < (int16_t)(-HSV_HUE_STEPS / 2)) d += HSV_HUE_STEPS;
-
-    uint32_t ticks = periodMs / 50UL;
-    if (ticks < 1) ticks = 1;
-
-    uint16_t ad = (d < 0) ? (uint16_t)(-d) : (uint16_t)d;
-    uint16_t step = (uint16_t)(ad / ticks);
-    if (step < 1) step = 1;
-
-    if (d > 0) hueC = wrapHue1536((int32_t)hueC + step);
-    else       hueC = wrapHue1536((int32_t)hueC - step);
-
-    if (step >= ad) hueC = hueTarget;
+    const uint32_t progress = (uint32_t)(((uint64_t)elapsed << 16) / periodMs);  // Q16
+    const int32_t  d = hueDelta(hueFrom, hueTarget);
+    const int32_t  off = (int32_t)(((int64_t)d * (int64_t)smoothstepQ16(progress)) >> 16);
+    hueC = wrapHue1536((int32_t)hueFrom + off);
 }
 
 // ------------------------ FIELD -> OFFSET ------------------------
@@ -185,7 +196,7 @@ static inline uint32_t yPeriodMicros(LedSettings s) {
 }
 
 // ------------------------ MODE AUTO SWITCH (period in seconds) ------------------------
-static uint32_t nextModeSwitchMs = 0;
+static uint32_t lastModeSwitchMs = 0;
 
 // ------------------------ SETUP / LOOP ------------------------
 void setup()
@@ -193,11 +204,10 @@ void setup()
     ap.begin();
 
     hueC = randHueCenter();
-    hueTarget = randHueCenter();
-    lastHueUpdateMs = nowMs();
+    startHueTransition(nowMs());
 
     nextYMicros = micros();
-    nextModeSwitchMs = nowMs() + 1000; // start after 1s
+    lastModeSwitchMs = nowMs();
 }
 
 void loop()
@@ -210,11 +220,15 @@ void loop()
     // Hue drift uses UI "color period seconds"
     updateHueCenter(tNow, s.colorPeriodSec);
 
-    // Auto mode switching uses UI "mode period seconds" and enabled mask
-    const uint32_t modePeriodMs = (uint32_t)s.modePeriodSec * 1000UL;
-    if ((int32_t)(tNow - nextModeSwitchMs) >= 0) {
+    // Auto mode switching uses UI "mode period seconds" and enabled mask.
+    // Measured from the last switch (not a precomputed deadline) so a shorter
+    // period applies immediately; a mode unticked in the UI is left at once.
+    uint32_t modePeriodMs = (uint32_t)s.modePeriodSec * 1000UL;
+    if (modePeriodMs == 0) modePeriodMs = 1000UL;
+    const bool currentDisabled = (s.modesMask & (1u << renderMode)) == 0;
+    if (currentDisabled || (tNow - lastModeSwitchMs) >= modePeriodMs) {
         renderMode = nextEnabledMode(renderMode, s.modesMask);
-        nextModeSwitchMs = tNow + (modePeriodMs ? modePeriodMs : 1000UL);
+        lastModeSwitchMs = tNow;
     }
 
     // Perlin Y motion at yHz

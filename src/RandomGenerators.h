@@ -1,10 +1,8 @@
-#include <stdlib.h>
-#include "makroses.h"
-
-// #include "Arduino.h"
-
 #ifndef RANDOM_GENS
 #define RANDOM_GENS
+
+#include <stdlib.h>
+#include "makroses.h"
 
 /*
 ==========================================
