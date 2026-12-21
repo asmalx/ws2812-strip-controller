@@ -17,7 +17,7 @@ static uint32_t fnv1a(uint32_t hash, uint8_t byte)
     return (hash ^ byte) * 16777619u;
 }
 
-// Checksum of 500 frames at 5 fps in one fixed mode.
+// Checksum of 500 frames, 200 ms apart, at the default speed (1 row per frame), in one mode.
 static uint32_t renderHash(uint8_t mode)
 {
     Settings s;
@@ -43,9 +43,9 @@ static uint32_t renderHash(uint8_t mode)
 void test_render_regression()
 {
     // If an intended change to an effect breaks this, update the values.
-    TEST_ASSERT_EQUAL_HEX32(0x2e2c30de, renderHash(CLOUD));
-    TEST_ASSERT_EQUAL_HEX32(0x08cf832a, renderHash(BICOLOR));
-    TEST_ASSERT_EQUAL_HEX32(0xec0a5660, renderHash(SATURATION));
+    TEST_ASSERT_EQUAL_HEX32(0x8562fa98, renderHash(CLOUD));
+    TEST_ASSERT_EQUAL_HEX32(0x44aec1a8, renderHash(BICOLOR));
+    TEST_ASSERT_EQUAL_HEX32(0x28566c73, renderHash(SATURATION));
 }
 
 void test_mode_table()
@@ -244,6 +244,44 @@ void test_rows_are_exposed_for_prototyping()
     TEST_ASSERT_GREATER_THAN_UINT32(0, sum);
 }
 
+static void rowsAfter(Animation &a, uint16_t *coarse)
+{
+    Rgb out[LEDS];
+    a.render(out);
+    for (uint8_t i = 0; i < LEDS; i++)
+        coarse[i] = a.coarseRow()[i];
+}
+
+void test_noise_position_depends_on_time_only()
+{
+    Settings s;
+    s.setSpeed(137);
+    Animation often(LEDS, 6, 0), once(LEDS, 6, 0);
+    for (uint32_t t = 0; t <= 59997; t += 7) // updates at any rate
+        often.update(t, s);
+    for (uint32_t t = 0; t <= 59997; t += 700)
+        once.update(t, s);
+    once.update(59997, s); // the same end time
+    uint16_t a[LEDS], b[LEDS];
+    rowsAfter(often, a);
+    rowsAfter(once, b);
+    TEST_ASSERT_EQUAL_UINT16_ARRAY(a, b, LEDS);
+}
+
+void test_long_stop_does_not_jump()
+{
+    // After a stop of 1 hour, the noise moves as for 1 second only.
+    Settings s;
+    s.setSpeed(Settings::SPEED_MAX);
+    Animation stopped(LEDS, 6, 0), normal(LEDS, 6, 0);
+    stopped.update(3600000, s);
+    normal.update(1000, s);
+    uint16_t a[LEDS], b[LEDS];
+    rowsAfter(stopped, a);
+    rowsAfter(normal, b);
+    TEST_ASSERT_EQUAL_UINT16_ARRAY(b, a, LEDS);
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -260,5 +298,7 @@ int main()
     RUN_TEST(test_hue_handles_millis_wraparound);
     RUN_TEST(test_bicolor_uses_only_two_hues);
     RUN_TEST(test_rows_are_exposed_for_prototyping);
+    RUN_TEST(test_noise_position_depends_on_time_only);
+    RUN_TEST(test_long_stop_does_not_jump);
     return UNITY_END();
 }

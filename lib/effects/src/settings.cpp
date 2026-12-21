@@ -10,9 +10,9 @@ static long clampLong(long value, long lo, long hi)
     return value;
 }
 
-void Settings::setFrameRate(long hz)
+void Settings::setSpeed(long value)
 {
-    frameRateHz = (uint8_t)clampLong(hz, FRAME_RATE_MIN, FRAME_RATE_MAX);
+    speed = (uint16_t)clampLong(value, SPEED_MIN, SPEED_MAX);
 }
 
 void Settings::setColorPeriod(long seconds)

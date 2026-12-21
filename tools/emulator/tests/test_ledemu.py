@@ -13,7 +13,7 @@ from ledemu.apng import strip_image, write_apng
 from ledemu.simulation import Simulation
 
 # The same checksums as test_render_regression in test/test_animation.
-FIRMWARE_HASHES = [0x2E2C30DE, 0x08CF832A, 0xEC0A5660]
+FIRMWARE_HASHES = [0x8562FA98, 0x44AEC1A8, 0x28566C73]
 
 
 def render_hash(mode: int) -> int:
@@ -64,10 +64,9 @@ class EngineTest(unittest.TestCase):
 class SimulationTest(unittest.TestCase):
     def test_frame_rate(self):
         sim = Simulation(10)
-        sim.settings.frame_rate_hz = 30
-        frames = sim.advance(1000)  # frames at t = 0, 33.3, ..., 1000
-        self.assertEqual(31, len(frames))
-        self.assertEqual(20, len(sim.advance(666.7)))
+        frames = sim.advance(1000)  # 50 fps: frames at t = 0, 20, ..., 1000
+        self.assertEqual(51, len(frames))
+        self.assertEqual(33, len(sim.advance(666.7)))  # 1020 .. 1660
 
     def test_every_prototype_returns_valid_colors(self):
         for name in PROTOTYPES:
@@ -147,17 +146,16 @@ class ApngTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             write_apng("unused.png", [], 40)
 
-    def test_export_limits_the_frame_rate(self):
+    def test_export_frame_rate(self):
         sim = Simulation(5)
-        sim.settings.frame_rate_hz = 200
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "x.png"
-            export(sim, 1, str(path), led_px=2)
+            export(sim, 1, str(path), led_px=2, fps=25)
             chunks = png_chunks(path.read_bytes())
         frames, _ = struct.unpack(">II", chunks[1][1])
         delay, _ = struct.unpack(">HH", chunks[2][1][20:24])
-        self.assertEqual(51, frames)  # 201 frames at 200 fps, every 4th kept
-        self.assertEqual(20, delay)   # 4 / 200 s
+        self.assertEqual(26, frames)  # 51 frames at 50 fps, every 2nd kept
+        self.assertEqual(40, delay)   # 2 / 50 s
 
 
 if __name__ == "__main__":

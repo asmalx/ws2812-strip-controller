@@ -27,20 +27,22 @@ uint16_t randomHue(Lfsr32 &rng)
 
 Animation::Animation(uint8_t ledCount, uint32_t seed, uint32_t nowMs)
     : ledCount_(ledCount),
-      rng_(seed),
-      coarse_(rng_, ledCount, COARSE_CELL),
-      fine_(rng_, ledCount, FINE_CELL),
+      noiseRng_(seed),
+      hueRng_(~seed),
+      coarse_(noiseRng_, ledCount, COARSE_CELL),
+      fine_(noiseRng_, ledCount, FINE_CELL),
       modeStartMs_(nowMs),
       nowMs_(nowMs)
 {
-    hue_ = randomHue(rng_);
+    hue_ = randomHue(hueRng_);
     hueFrom_ = hue_;
-    hueTarget_ = randomHue(rng_);
+    hueTarget_ = randomHue(hueRng_);
     hueStartMs_ = nowMs;
 }
 
 void Animation::update(uint32_t nowMs, const Settings &settings)
 {
+    moveNoise(nowMs, settings.speed);
     nowMs_ = nowMs;
     updateHue(nowMs, (uint32_t)settings.colorPeriodSec * 1000UL);
     updateMode(nowMs, (uint32_t)settings.modePeriodSec * 1000UL, settings.modesMask);
@@ -48,11 +50,28 @@ void Animation::update(uint32_t nowMs, const Settings &settings)
 
 void Animation::render(Rgb *out)
 {
-    coarse_.nextRow(coarseRow_);
-    fine_.nextRow(fineRow_);
+    coarse_.row(coarseRow_);
+    fine_.row(fineRow_);
 
     const Frame frame{ledCount_, coarseRow_, fineRow_, hue_, nowMs_};
     MODES[mode_].render(frame, out);
+}
+
+void Animation::moveNoise(uint32_t nowMs, uint16_t speed)
+{
+    uint32_t elapsedMs = nowMs - nowMs_;
+    if (elapsedMs > 1000) // after a long stop, continue; do not jump
+        elapsedMs = 1000;
+
+    // speed is in 1/100 rows per second; the noise moves in 1/256 rows.
+    // So one step is 100 000 units of 'moveRemainder_' (max 5000*1000*256 + 99 999 < 2^32).
+    constexpr uint32_t UNITS_PER_STEP = 100UL * 1000UL;
+    moveRemainder_ += (uint32_t)speed * elapsedMs * 256UL;
+    const uint32_t steps = moveRemainder_ / UNITS_PER_STEP;
+    moveRemainder_ %= UNITS_PER_STEP;
+
+    coarse_.advance(steps);
+    fine_.advance(steps);
 }
 
 void Animation::updateHue(uint32_t nowMs, uint32_t periodMs)
@@ -66,7 +85,7 @@ void Animation::updateHue(uint32_t nowMs, uint32_t periodMs)
         // Target reached: start the next transition from here.
         hue_ = hueTarget_;
         hueFrom_ = hue_;
-        hueTarget_ = randomHue(rng_);
+        hueTarget_ = randomHue(hueRng_);
         hueStartMs_ = nowMs;
         return;
     }

@@ -25,9 +25,9 @@ static const char WEB_PAGE[] PROGMEM = R"HTML(
   </div>
 
   <div class="row box">
-    <span class="label">Speed (frames per second): <b id="spVal">0</b></span>
-    <input id="sp" type="range" min="5" max="255" value="5">
-    <div class="small">Larger = faster movement</div>
+    <span class="label">Speed (rows per second): <b id="spVal">0</b></span>
+    <input id="sp" type="range" min="0" max="1000" value="730">
+    <div class="small">Left = very slow and smooth, right = fast</div>
   </div>
 
   <div class="row box">
@@ -49,6 +49,12 @@ static const char WEB_PAGE[] PROGMEM = R"HTML(
   </div>
 
 <script>
+// The speed slider is logarithmic: 0..1000 -> speed 1..5000 (0.01..50 rows/s).
+const SPEED_MAX = 5000;
+const sliderToSpeed = pos => Math.round(Math.pow(SPEED_MAX, pos / 1000));
+const speedToSlider = speed => Math.round(1000 * Math.log(speed) / Math.log(SPEED_MAX));
+const showSpeed = () => spVal.textContent = (sliderToSpeed(sp.value) / 100).toFixed(2);
+
 function modeBoxes() {
   return [...modes.querySelectorAll('input')];
 }
@@ -56,7 +62,7 @@ function modeBoxes() {
 async function getState() {
   const r = await fetch('/state', { cache: 'no-store' });
   const s = await r.json();
-  sp.value = s.smoothness;
+  sp.value = speedToSlider(s.speed);
   cp.value = s.colorPeriodSec;
   mp.value = s.modePeriodSec;
   // One checkbox per mode name from the firmware.
@@ -64,7 +70,7 @@ async function getState() {
     `<label><input type="checkbox" ${(s.modesMask >> i) & 1 ? 'checked' : ''}> ${i + 1}: ${name}</label>`
   ).join('');
   modeBoxes().forEach(box => box.onchange = scheduleSend);
-  spVal.textContent = sp.value;
+  showSpeed();
   cpVal.textContent = cp.value;
   mpVal.textContent = mp.value;
 }
@@ -77,9 +83,9 @@ function scheduleSend() {
 
 async function sendState() {
   const mask = modeBoxes().reduce((m, box, i) => box.checked ? m | (1 << i) : m, 0);
-  const url = `/set?sp=${sp.value}&cp=${cp.value}&mp=${mp.value}&mask=${mask}`;
+  const url = `/set?sp=${sliderToSpeed(sp.value)}&cp=${cp.value}&mp=${mp.value}&mask=${mask}`;
   await fetch(url, { method: 'GET', cache: 'no-store' });
-  spVal.textContent = sp.value;
+  showSpeed();
   cpVal.textContent = cp.value;
   mpVal.textContent = mp.value;
 }

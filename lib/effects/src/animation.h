@@ -17,9 +17,10 @@ uint16_t randomHue(Lfsr32 &rng);
 
 /*
 The whole effect engine. The firmware and the emulator both use it:
-  update() - call often: moves the theme hue and switches modes (time based);
-  render() - call once per frame: moves the noise one row and lets the
-             current mode (see modes.cpp) fill the colours.
+  update() - call often: moves the noise and the theme hue, switches modes.
+             Everything depends on the time only, not on how often you call it.
+  render() - call once per frame: lets the current mode (see modes.cpp)
+             fill the colours.
 */
 class Animation
 {
@@ -37,16 +38,18 @@ public:
     uint16_t hue() const { return hue_; }
     uint8_t ledCount() const { return ledCount_; }
 
-    // Noise rows of the last render(), 0..4095 each. For prototyping new modes.
+    // Noise rows of the last render(), 0..4095 each. For the emulator.
     const uint16_t *coarseRow() const { return coarseRow_; }
     const uint16_t *fineRow() const { return fineRow_; }
 
 private:
+    void moveNoise(uint32_t nowMs, uint16_t speed);
     void updateHue(uint32_t nowMs, uint32_t periodMs);
     void updateMode(uint32_t nowMs, uint32_t periodMs, uint8_t mask);
 
     uint8_t ledCount_;
-    Lfsr32 rng_; // must come before the noise generators that use it
+    Lfsr32 noiseRng_; // must come before the noise generators that use it
+    Lfsr32 hueRng_;   // separate, so the noise depends on the time only
     PerlinNoise coarse_;
     PerlinNoise fine_;
     uint16_t coarseRow_[MAX_LEDS] = {};
@@ -61,4 +64,5 @@ private:
     uint8_t mode_ = 0;
     uint32_t modeStartMs_;
     uint32_t nowMs_;
+    uint32_t moveRemainder_ = 0; // part of a noise step not done yet, see moveNoise()
 };

@@ -44,11 +44,11 @@ void WebPortal::handle()
 
 void WebPortal::handleState()
 {
-    // The first four keys are the same as in the first firmware version.
-    // "modes" lists the mode names; the page makes one checkbox per name.
+    // "speed" is in 1/100 rows per second. "modes" lists the mode names;
+    // the page makes one checkbox per name.
     String json;
     json.reserve(160);
-    json += "{\"smoothness\":" + String(settings_.frameRateHz);
+    json += "{\"speed\":" + String(settings_.speed);
     json += ",\"colorPeriodSec\":" + String(settings_.colorPeriodSec);
     json += ",\"modePeriodSec\":" + String(settings_.modePeriodSec);
     json += ",\"modesMask\":" + String(settings_.modesMask);
@@ -68,7 +68,7 @@ void WebPortal::handleState()
 void WebPortal::handleSet()
 {
     if (server_.hasArg("sp"))
-        settings_.setFrameRate(server_.arg("sp").toInt());
+        settings_.setSpeed(server_.arg("sp").toInt());
     if (server_.hasArg("cp"))
         settings_.setColorPeriod(server_.arg("cp").toInt());
     if (server_.hasArg("mp"))

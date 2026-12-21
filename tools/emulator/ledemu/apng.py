@@ -12,7 +12,6 @@ from pathlib import Path
 Pixel = tuple[int, int, int]
 
 BACKGROUND = (16, 16, 16)
-MAX_FPS = 50  # browsers play shorter frame delays too slowly
 
 
 def _led_mask(led_px: int, gap: int) -> list[list[bool]]:

@@ -7,6 +7,9 @@ from .modes import PROTOTYPES, Frame
 
 Pixel = tuple[int, int, int]
 
+FRAME_RATE_HZ = 50  # the same as FRAME_RATE_HZ in src/main.cpp
+FRAME_US = 1_000_000 // FRAME_RATE_HZ
+
 
 class Simulation:
     """Engine + simulated time + optional Python prototype mode."""
@@ -30,7 +33,7 @@ class Simulation:
         while self._next_frame_us <= end:
             self.time_us = self._next_frame_us
             out.append(self.step())
-            self._next_frame_us += 1_000_000 // self.settings.frame_rate_hz
+            self._next_frame_us += FRAME_US
         self.time_us = end
         return out
 
