@@ -12,9 +12,18 @@ WebPortal::WebPortal(const char *ssid, const char *password)
 void WebPortal::begin()
 {
     WiFi.mode(WIFI_AP);
+#if defined(ESP8266)
     WiFi.setSleepMode(WIFI_NONE_SLEEP);
+#else
+    WiFi.setSleep(false); // no modem sleep: the page answers fast
+#endif
     WiFi.softAPConfig(ip_, ip_, IPAddress(255, 255, 255, 0));
     WiFi.softAP(ssid_, password_);
+#if !defined(ESP8266)
+    // Many ESP32-C3 "Super Mini" boards have a weak antenna design: at full
+    // power the Wi-Fi often does not work. 8.5 dBm is enough for a room.
+    WiFi.setTxPower(WIFI_POWER_8_5dBm);
+#endif
 
     // Answer every DNS query with our IP, so any address opens the portal.
     dns_.setErrorReplyCode(DNSReplyCode::NoError);
@@ -163,7 +172,7 @@ void WebPortal::redirectToPortal()
 void WebPortal::handleNotFound()
 {
     // A request for another host is a captive-portal case: redirect it.
-    // ESP8266WebServer only keeps headers listed in collectHeaders(), so
+    // The web server only keeps headers listed in collectHeaders(), so
     // read the host with hostHeader(), not header("Host").
     if (server_.hostHeader() != ip_.toString())
     {

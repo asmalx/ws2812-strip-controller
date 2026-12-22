@@ -51,6 +51,7 @@ void Animation::update(uint32_t nowMs, const Settings &settings)
     const uint32_t elapsedMs = nowMs - nowMs_;
     nowMs_ = nowMs;
     updateHue(nowMs, (uint32_t)settings.colorPeriodSec * 1000UL);
+    modesMask_ = settings.modesMask;
     updateMode(nowMs, (uint32_t)settings.modePeriodSec * 1000UL, settings.modesMask);
     loadParams(settings);
     moveNoise(elapsedMs, noiseSpeed(mode_, params_));
@@ -104,6 +105,11 @@ void Animation::show(uint8_t m)
 {
     if (m < MODE_COUNT)
         startMode(m, false); // the user selected it: use the user settings
+}
+
+void Animation::next()
+{
+    startMode(nextEnabledMode(mode_, modesMask_), true);
 }
 
 void Animation::startMode(uint8_t m, bool vary)

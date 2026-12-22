@@ -1,9 +1,17 @@
 #pragma once
 #include <Arduino.h>
 #include <DNSServer.h>
+#include "settings.h"
+
+#if defined(ESP8266)
 #include <ESP8266WebServer.h>
 #include <ESP8266WiFi.h>
-#include "settings.h"
+using HttpServer = ESP8266WebServer;
+#else // ESP32 family (ESP32-C3)
+#include <WebServer.h>
+#include <WiFi.h>
+using HttpServer = WebServer;
+#endif
 
 // Wi-Fi access point with a captive portal and the settings page.
 class WebPortal
@@ -39,7 +47,7 @@ private:
     const IPAddress ip_{192, 168, 4, 1};
 
     DNSServer dns_;
-    ESP8266WebServer server_{80};
+    HttpServer server_{80};
     Settings settings_;
     uint8_t currentMode_ = 0;
     int16_t liveParams_[MAX_PARAMS] = {};

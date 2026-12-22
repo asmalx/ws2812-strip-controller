@@ -43,6 +43,9 @@ public:
 
     // Start mode m now (the "show" button). The normal mode cycle continues from it.
     void show(uint8_t m);
+    // Start the next checked mode now, as the cycle does: with random variation
+    // of its settings (the board button). The mode time starts again.
+    void next();
 
     uint8_t mode() const { return mode_; } // index in MODES
     // Settings that the current mode uses now: the user settings, or random
@@ -87,5 +90,6 @@ private:
     uint32_t lastRenderMs_;
     uint32_t modeStartMs_;
     uint32_t nowMs_;
-    uint32_t moveRemainder_ = 0; // part of a noise step not done yet, see moveNoise()
+    uint32_t moveRemainder_ = 0;
+    uint32_t modesMask_ = 1; // Settings::modesMask of the last update() // part of a noise step not done yet, see moveNoise()
 };

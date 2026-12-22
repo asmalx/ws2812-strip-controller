@@ -71,10 +71,10 @@ def default_params() -> list[list[int]]:
 class Settings:
     """The same settings as the web page. Values are clamped by the engine."""
 
-    color_period_sec: int = 6
-    mode_period_sec: int = 10
+    color_period_sec: int = 300
+    mode_period_sec: int = 6000
     variation: int = 0  # %: random mode settings when the cycle starts a mode
-    modes_mask: int = 0b001
+    modes_mask: int = field(default_factory=lambda: (1 << dll().mode_count()) - 1)  # all modes
     params: list[list[int]] = field(default_factory=lambda: default_params())  # [mode][index]
 
 
@@ -118,6 +118,7 @@ def _load() -> ctypes.CDLL:
         "anim_update": ([p, u32, i32, i32, i32, i32, i32p], None),
         "anim_params": ([p, i32p], None),
         "anim_show": ([p, u8], None),
+        "anim_next": ([p], None),
         "max_modes": ([], u8),
         "max_params": ([], u8),
         "mode_param": ([u8, u8, i32p], ctypes.c_char_p),
@@ -223,6 +224,10 @@ class Engine:
         out = (ctypes.c_int32 * self._dll.max_params())()
         self._dll.anim_params(self._handle, out)
         return list(out)
+
+    def next(self) -> None:
+        """Start the next checked mode with random settings, like the board button."""
+        self._dll.anim_next(self._handle)
 
     def show(self, mode: int) -> None:
         """Start a mode now, like the "show" button on the web page."""

@@ -26,7 +26,7 @@ FIRMWARE_HASHES = [
 
 def render_hash(mode: int, changes: dict[int, int]) -> int:
     engine = Engine(99, 21, 0)
-    settings = Settings(modes_mask=1 << mode, mode_period_sec=3600)
+    settings = Settings(modes_mask=1 << mode, mode_period_sec=3600, color_period_sec=6)
     for index, value in changes.items():
         settings.params[mode][index] = value
     h = 2166136261
@@ -193,7 +193,8 @@ class WebTest(unittest.TestCase):
 
     def test_state_has_the_firmware_keys(self):
         state = json.loads(state_json(Simulation(5)))
-        self.assertEqual({"colorPeriodSec": 6, "modePeriodSec": 10, "variation": 0, "modesMask": 1, "mode": 0,
+        self.assertEqual({"colorPeriodSec": 300, "modePeriodSec": 6000, "variation": 0,
+                          "modesMask": (1 << len(mode_names())) - 1, "mode": 0,
                           "live": [500, 47, 0]},
                          {k: v for k, v in state.items() if k != "modes"})
         self.assertEqual(mode_names(), [m["name"] for m in state["modes"]])
@@ -225,6 +226,14 @@ class WebTest(unittest.TestCase):
         self.assertTrue(speed.random_min <= state["live"][0] <= speed.random_max)
         self.assertNotEqual([500, 100], state["live"])
 
+    def test_button_starts_the_next_mode(self):
+        sim = Simulation(5)
+        apply_query(sim, "mask=5&mp=3600")
+        sim.advance(100)
+        sim.next_request = True
+        sim.advance(40)
+        self.assertEqual(2, sim.engine.mode)
+
     def test_set_mode_params_and_show(self):
         sim = Simulation(5)
         fireworks = mode_names().index("fireworks")
@@ -232,7 +241,7 @@ class WebTest(unittest.TestCase):
         self.assertEqual([22, 30, 38, 6], sim.settings.params[fireworks][:4])  # 99 -> max 30
         apply_query(sim, "mode=99&p0=1")  # unknown mode: no change
         self.assertEqual([22, 30, 38, 6], sim.settings.params[fireworks][:4])
-        apply_query(sim, f"show={fireworks}")
+        apply_query(sim, f"mask=1&show={fireworks}")
         self.assertEqual(1 | 1 << fireworks, sim.settings.modes_mask)  # checked, so that it stays
         sim.advance(40)
         self.assertEqual(fireworks, sim.engine.mode)
@@ -240,7 +249,7 @@ class WebTest(unittest.TestCase):
     def test_set_uses_the_firmware_limits(self):
         sim = Simulation(5)
         apply_query(sim, "mode=0&p0=99999&mask=0")
-        self.assertEqual((5000, 6, 10, 1), (sim.settings.params[0][0], sim.settings.color_period_sec,
+        self.assertEqual((5000, 300, 6000, 1), (sim.settings.params[0][0], sim.settings.color_period_sec,
                                             sim.settings.mode_period_sec, sim.settings.modes_mask))
         apply_query(sim, "cp=abc&mp=20&mask=6")  # bad number -> 0 -> minimum, like toInt()
         self.assertEqual((5000, 1, 20, 6), (sim.settings.params[0][0], sim.settings.color_period_sec,

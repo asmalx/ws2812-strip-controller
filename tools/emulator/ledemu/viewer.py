@@ -58,7 +58,7 @@ class Viewer:
         }
         sliders = [
             ("Color change time (s)", "color_period_sec", 1, 1800),
-            ("Mode time (s)", "mode_period_sec", 1, 3600),
+            ("Mode time (s)", "mode_period_sec", 1, 7200),
             ("Random variation (%)", "variation", 0, 100),
             ("Time scale (x)", "time_scale", 0.1, 50),
         ]
@@ -90,7 +90,8 @@ class Viewer:
         ttk.Combobox(row, textvariable=self.source, state="readonly", width=20,
                      values=[FIRMWARE, *PROTOTYPES]).pack(side="left")
         self.source.trace_add("write", lambda *_: (self.apply(), self.show_params()))
-        ttk.Button(row, text="Pause / run (space)", command=self.toggle_pause).pack(side="left", padx=8)
+        ttk.Button(row, text="Next (board button)", command=self.press_button).pack(side="left", padx=4)
+        ttk.Button(row, text="Pause / run (space)", command=self.toggle_pause).pack(side="left", padx=4)
 
         # Settings of the mode on the strip (or of the selected prototype).
         self.params_box = ttk.LabelFrame(self.root, text="Mode settings")
@@ -173,6 +174,10 @@ class Viewer:
         source = self.source.get()
         self.sim.prototype = None if source == FIRMWARE else source
         self._shown = copy.deepcopy(s)
+
+    def press_button(self) -> None:
+        """The BOOT button of the board: next checked mode, with random variation."""
+        self.sim.next_request = True
 
     def toggle_pause(self) -> None:
         self.paused = not self.paused

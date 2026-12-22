@@ -29,7 +29,7 @@ starts its own Wi-Fi network, and the settings page opens when you connect.
 ```bash
 pip install -r requirements-dev.txt   # PlatformIO and gcovr
 cp secrets.ini.example secrets.ini    # then set your Wi-Fi password in secrets.ini
-pio run -t upload                     # build and flash
+pio run -t upload                     # build and flash (ESP32-C3; ESP8266: -e esp8266)
 ```
 
 Connect your phone to the `LED-Config` Wi-Fi network. The settings page opens.
@@ -38,9 +38,9 @@ Connect your phone to the `LED-Config` Wi-Fi network. The settings page opens.
 
 | Item | Notes |
 |------|-------|
-| Board | ESP8285 module (ESP-01M, ESP-M3) or any ESP8266 board. For another board, change `board` in `platformio.ini`. |
+| Board | **ESP32-C3** (for example "C3 Super Mini"), env `esp32c3`, the default. Or an **ESP8285/ESP8266** module (ESP-01M, ESP-M3), env `esp8266`. For another board of the same chip, change `board` in `platformio.ini`. |
 | LEDs | WS2812 or WS2812B strip. The default is **99 LEDs** (`LED_COUNT` in `src/main.cpp`, maximum 255). |
-| Data pin | **GPIO3 (RX0)**. The NeoPixelBus DMA method always uses this pin. |
+| Data pin | ESP32-C3: **GPIO10** (change `-DLED_PIN=10` in `platformio.ini`; do not use GPIO2, 8, 9, 18, 19). ESP8266: **GPIO3 (RX0)**; the NeoPixelBus DMA method always uses this pin. |
 | Power | 5 V. One LED uses up to 60 mA at full white. The effects use much less. |
 
 Wiring:
@@ -50,16 +50,20 @@ Wiring:
                 └── 3.3V regulator ── ESP VCC
 5V supply (−) ──┬──────────────────── LED strip GND
                 └──────────────────── ESP GND
-ESP GPIO3 (RX) ──── 330 Ω ─────────── LED strip DIN
+ESP data pin ────── 330 Ω ─────────── LED strip DIN   (C3: GPIO10, ESP8266: GPIO3)
 ```
+
+On a C3 Super Mini, you can feed the 5 V supply into the **5V** pin; the board has its own 3.3 V regulator.
+Do not connect USB and the 5 V supply at the same time.
 
 Important:
 
 - Connect the ESP ground to the strip ground.
 - Put a 500–1000 µF capacitor across the strip power input.
 - A 3.3 V data signal usually works. For long data wires, add a level shifter (for example 74AHCT125).
-- GPIO3 is also the serial RX pin. You cannot use `Serial` when the strip operates.
+- ESP8266: GPIO3 is also the serial RX pin. You cannot use `Serial` when the strip operates.
   If flashing fails, disconnect the strip data wire during the upload.
+- ESP32-C3 Super Mini: many of these boards have a weak antenna, so the firmware sets the Wi-Fi power to 8.5 dBm.
 
 ## Build and flash
 
@@ -76,15 +80,24 @@ To get the same tool versions as CI, run `pip install -r requirements-dev.txt`.
    Git ignores `secrets.ini`, so your password does not go into the repository.
    If there is no `secrets.ini`, the build shows a warning and uses the placeholder password `change-me-please`.
 
-2. Build and flash:
+2. Build and flash. The default board is the ESP32-C3 (`default_envs` in `platformio.ini`):
 
    ```bash
-   pio run                  # build only
-   pio run -t upload        # build and flash over USB serial
-   pio device monitor       # serial monitor, 74880 baud (boot messages only)
+   pio run                      # build only
+   pio run -t upload            # build and flash
+   pio device monitor           # serial monitor (C3: 115200 baud)
+   pio run -e esp8266 -t upload # the ESP8266 board
    ```
 
-The firmware file is `.pio/build/esp8266/firmware.bin`.
+   In VS Code: select the env in the PlatformIO toolbar (bottom bar, "Default (…)" or "env:esp32c3"),
+   then press **Upload** (→) and **Serial Monitor** (plug).
+
+   - **ESP32-C3:** flash over the USB-C port of the board. No adapter is needed.
+     If the upload does not start, hold the **BOOT** button, press and release **RESET**
+     (or plug in the USB cable), then release BOOT and try again.
+   - **ESP8266:** use a USB–serial adapter. Connect GPIO0 to GND and reset the board before the upload.
+
+The firmware file is `.pio/build/<env>/firmware.bin`.
 
 ## Use the controller
 
@@ -96,14 +109,19 @@ The firmware file is `.pio/build/esp8266/firmware.bin`.
 
 | Setting | Range | Default | What it does |
 |---------|-------|---------|--------------|
-| Color change time | 1–1800 s | 6 s | Time for the main color to move to the next random color. |
-| Mode time | 1–3600 s | 10 s | Time that each checked mode stays on. Then the next checked mode starts. |
+| Color change time | 1–1800 s | 300 s | Time for the main color to move to the next random color. |
+| Mode time | 1–7200 s | 6000 s | Time that each checked mode stays on. Then the next checked mode starts. |
 | Random variation | 0–100 % | 0 % | When the cycle starts a mode, its settings get random values near your values. 0 % = your values. 100 % = fully random. The random values always stay in a range that looks good for each setting. **Show** and a moved slider use your values. The card of the mode on the strip shows the values in use now (*now …*). |
-| Modes | one card for each mode | mode 1 | The checkbox puts the mode in the cycle. One mode always stays checked. **Show** starts the mode now. Open the card to change the settings of the mode (see [Effects](#effects)). The mode on the strip has a green *now* mark. |
+| Modes | one card for each mode | all modes | The checkbox puts the mode in the cycle. One mode always stays checked. **Show** starts the mode now. Open the card to change the settings of the mode (see [Effects](#effects)). The mode on the strip has a green *now* mark. |
 
 Each mode has its own settings. For example, each noise mode has its own speed: 0.01–50 rows/s, default 5 rows/s.
 The speed slider is logarithmic, so you can set very slow speeds. The strip always shows 50 frames per second,
 so slow movement is smooth.
+
+**Board button (ESP32-C3).** A press of the **BOOT** button starts the next checked mode with random settings,
+as the mode cycle does (see *Random variation*). With only one checked mode, the same mode gets new random settings.
+The blue LED of the board blinks once. Do not hold BOOT when you connect the power: then the board starts in flash mode.
+Other boards: set `-DBUTTON_PIN=n` (button to GND) and optionally `-DSTATUS_LED_PIN=n` in `platformio.ini`.
 
 The settings are in RAM only. They go back to the defaults when the power goes off.
 
@@ -123,7 +141,7 @@ Values outside the range change to the nearest limit. Unknown modes and settings
 `/state` example (shortened):
 
 ```json
-{"colorPeriodSec":6,"modePeriodSec":10,"variation":0,"modesMask":1,"mode":0,"live":[500,47,0],
+{"colorPeriodSec":300,"modePeriodSec":6000,"variation":0,"modesMask":524287,"mode":0,"live":[500,47,0],
  "modes":[{"name":"clouds","params":[{"name":"speed (rows/s)","min":1,"max":5000,"decimals":2,"value":500,"log":true}, ...]},
           {"name":"fireworks","params":[{"name":"sparks","min":3,"max":30,"decimals":0,"value":12}, ...]}, ...]}
 ```
@@ -267,6 +285,7 @@ The window shows the strip as it looks in real life. The controls are the same a
 - **Time scale**: runs the simulation faster, so you can see slow color changes.
 - **Modes in the cycle**: the same checkboxes as on the settings page.
 - **Show now**: starts a mode now, like the **Show** button.
+- **Next (board button)**: starts the next checked mode with random settings, like the BOOT button of the board.
 - **Source**: selects the firmware modes or a Python prototype effect.
 - **Mode settings**: sliders for the settings of the mode on the strip (or of the selected prototype).
 - **Space**: pauses and continues.
@@ -419,7 +438,7 @@ The code in `lib/effects` does not use Arduino. Thus the unit tests and the emul
 ## Project layout
 
 ```
-platformio.ini          PlatformIO configuration (esp8266 and native test environments)
+platformio.ini          PlatformIO configuration (esp32c3, esp8266 and native test environments)
 secrets.ini.example     template for secrets.ini (Wi-Fi name and password, git-ignored)
 requirements-dev.txt    Python tools for build, tests and coverage
 lib/effects/src/        effect engine, no Arduino dependency
@@ -429,7 +448,7 @@ lib/effects/src/        effect engine, no Arduino dependency
   modes.*                 Frame, Param, Mode, and the list of modes
   modes/                  the effects, one file each with its settings; kit.h has integer tools
   animation.*             main color movement, mode switching
-src/                    ESP8266 code
+src/                    ESP8266 / ESP32-C3 code
   main.cpp                configuration, setup(), loop(), frame timing
   web_portal.*            Wi-Fi access point, captive portal, HTTP API
   web_page.h              settings page (HTML)

@@ -33,13 +33,13 @@ static const char WEB_PAGE[] PROGMEM = R"HTML(
 
   <div class="box">
     <span class="label">Color change time: <b id="cpVal"></b> s</span>
-    <input id="cp" type="range" min="1" max="1800" value="6">
+    <input id="cp" type="range" min="1" max="1800" value="300">
     <div class="small">Time to move to the next random main color</div>
   </div>
 
   <div class="box">
     <span class="label">Mode time: <b id="mpVal"></b> s</span>
-    <input id="mp" type="range" min="1" max="3600" value="10">
+    <input id="mp" type="range" min="1" max="7200" value="6000">
     <div class="small">Time before the next checked mode starts</div>
   </div>
 

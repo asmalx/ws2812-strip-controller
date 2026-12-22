@@ -41,6 +41,7 @@ extern "C"
     }
 
     void anim_show(Animation *a, uint8_t mode) { a->show(mode); }
+    void anim_next(Animation *a) { a->next(); }
 
     // Clamp settings. out: colour period, mode period, variation, modes mask, then the params.
     void settings_clamp(int32_t colorPeriodSec, int32_t modePeriodSec, int32_t variation,
