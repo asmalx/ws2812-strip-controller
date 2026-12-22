@@ -118,6 +118,11 @@ Each mode has its own settings. For example, each noise mode has its own speed: 
 The speed slider is logarithmic, so you can set very slow speeds. The strip always shows 50 frames per second,
 so slow movement is smooth.
 
+**Board button (ESP32-C3).** A press of the **BOOT** button starts the next checked mode with random settings,
+as the mode cycle does (see *Random variation*). With only one checked mode, the same mode gets new random settings.
+The blue LED of the board blinks once. Do not hold BOOT when you connect the power: then the board starts in flash mode.
+Other boards: set `-DBUTTON_PIN=n` (button to GND) and optionally `-DSTATUS_LED_PIN=n` in `platformio.ini`.
+
 The settings are in RAM only. They go back to the defaults when the power goes off.
 
 ### HTTP API
@@ -280,6 +285,7 @@ The window shows the strip as it looks in real life. The controls are the same a
 - **Time scale**: runs the simulation faster, so you can see slow color changes.
 - **Modes in the cycle**: the same checkboxes as on the settings page.
 - **Show now**: starts a mode now, like the **Show** button.
+- **Next (board button)**: starts the next checked mode with random settings, like the BOOT button of the board.
 - **Source**: selects the firmware modes or a Python prototype effect.
 - **Mode settings**: sliders for the settings of the mode on the strip (or of the selected prototype).
 - **Space**: pauses and continues.

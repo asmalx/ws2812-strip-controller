@@ -379,6 +379,26 @@ void test_show_and_slider_use_the_user_settings()
     TEST_ASSERT_EQUAL_INT16_ARRAY(s.params[CLOUD], a.params(), MAX_PARAMS);
 }
 
+void test_next_starts_the_next_mode_with_variation()
+{
+    Settings s;
+    s.setModesMask(0x05); // clouds and fireworks
+    s.setModePeriod(3600);
+    s.setVariation(100);
+    Animation a(LEDS, 4, 0);
+    a.update(100, s);
+    TEST_ASSERT_EQUAL_UINT8(CLOUD, a.mode());
+    a.next();
+    a.update(200, s);
+    TEST_ASSERT_EQUAL_UINT8(FIREWORKS, a.mode());
+    TEST_ASSERT_FALSE(memcmp(s.params[FIREWORKS], a.params(), sizeof(int16_t) * MAX_PARAMS) == 0);
+    a.update(3600050, s); // the mode time started again at the press (100 ms)
+    TEST_ASSERT_EQUAL_UINT8(FIREWORKS, a.mode());
+    a.next(); // back to the first checked mode
+    a.update(3600200, s);
+    TEST_ASSERT_EQUAL_UINT8(CLOUD, a.mode());
+}
+
 void test_show_starts_a_mode_at_once()
 {
     Settings s;
@@ -432,6 +452,7 @@ int main()
     RUN_TEST(test_full_variation_stays_in_the_random_range);
     RUN_TEST(test_vary_param_moves_part_of_the_way);
     RUN_TEST(test_show_and_slider_use_the_user_settings);
+    RUN_TEST(test_next_starts_the_next_mode_with_variation);
     RUN_TEST(test_show_starts_a_mode_at_once);
     RUN_TEST(test_render_clears_the_strip_first);
     return UNITY_END();

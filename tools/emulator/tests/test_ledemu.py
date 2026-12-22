@@ -225,6 +225,14 @@ class WebTest(unittest.TestCase):
         self.assertTrue(speed.random_min <= state["live"][0] <= speed.random_max)
         self.assertNotEqual([500, 100], state["live"])
 
+    def test_button_starts_the_next_mode(self):
+        sim = Simulation(5)
+        apply_query(sim, "mask=5&mp=3600")
+        sim.advance(100)
+        sim.next_request = True
+        sim.advance(40)
+        self.assertEqual(2, sim.engine.mode)
+
     def test_set_mode_params_and_show(self):
         sim = Simulation(5)
         fireworks = mode_names().index("fireworks")

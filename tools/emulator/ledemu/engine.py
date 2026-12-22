@@ -118,6 +118,7 @@ def _load() -> ctypes.CDLL:
         "anim_update": ([p, u32, i32, i32, i32, i32, i32p], None),
         "anim_params": ([p, i32p], None),
         "anim_show": ([p, u8], None),
+        "anim_next": ([p], None),
         "max_modes": ([], u8),
         "max_params": ([], u8),
         "mode_param": ([u8, u8, i32p], ctypes.c_char_p),
@@ -223,6 +224,10 @@ class Engine:
         out = (ctypes.c_int32 * self._dll.max_params())()
         self._dll.anim_params(self._handle, out)
         return list(out)
+
+    def next(self) -> None:
+        """Start the next checked mode with random settings, like the board button."""
+        self._dll.anim_next(self._handle)
 
     def show(self, mode: int) -> None:
         """Start a mode now, like the "show" button on the web page."""

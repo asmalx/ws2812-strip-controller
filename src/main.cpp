@@ -41,6 +41,48 @@ Animation *animation = nullptr; // created in setup(), when millis() is valid
 
 static uint32_t nextFrameUs = 0;
 
+#ifdef BUTTON_PIN
+// A press of the board button starts the next checked mode with random
+// settings, as the mode cycle does (Animation::next()). The status LED, if
+// the board has one, blinks once. BUTTON_PIN: input, LOW when pressed.
+constexpr uint32_t DEBOUNCE_MS = 30;
+constexpr uint32_t BLINK_MS = 80;
+static uint32_t ledOffMs = 0;
+
+static void statusLed(bool on)
+{
+#ifdef STATUS_LED_PIN
+    digitalWrite(STATUS_LED_PIN, on ? LOW : HIGH); // the LED lights when the pin is LOW
+#else
+    (void)on;
+#endif
+}
+
+static void pollButton()
+{
+    static bool down = false;
+    static uint32_t changedMs = 0;
+    const uint32_t nowMs = millis();
+    const bool pressed = digitalRead(BUTTON_PIN) == LOW;
+    if (pressed != down && nowMs - changedMs >= DEBOUNCE_MS) // ignore contact bounce
+    {
+        down = pressed;
+        changedMs = nowMs;
+        if (pressed)
+        {
+            animation->next();
+            statusLed(true);
+            ledOffMs = nowMs + BLINK_MS;
+        }
+    }
+    if (ledOffMs && (int32_t)(nowMs - ledOffMs) >= 0)
+    {
+        statusLed(false);
+        ledOffMs = 0;
+    }
+}
+#endif
+
 static void showFrame()
 {
     Rgb colors[LED_COUNT];
@@ -58,11 +100,22 @@ void setup()
 
     animation = new Animation(LED_COUNT, RANDOM_SEED, millis());
     nextFrameUs = micros();
+
+#ifdef BUTTON_PIN
+    pinMode(BUTTON_PIN, INPUT_PULLUP);
+#endif
+#ifdef STATUS_LED_PIN
+    pinMode(STATUS_LED_PIN, OUTPUT);
+    digitalWrite(STATUS_LED_PIN, HIGH); // off
+#endif
 }
 
 void loop()
 {
     portal.handle();
+#ifdef BUTTON_PIN
+    pollButton();
+#endif
 
     const uint32_t nowUs = micros();
     if ((int32_t)(nowUs - nextFrameUs) < 0)
