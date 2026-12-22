@@ -1,4 +1,4 @@
-// WS2812 strip controller: ESP8266 glue for the 'effects' library.
+// WS2812 strip controller: ESP8266 / ESP32-C3 glue for the 'effects' library.
 #include <Arduino.h>
 #include <NeoPixelBus.h>
 #include "animation.h"
@@ -25,8 +25,17 @@ static_assert(sizeof(AP_PASS) - 1 >= 8 && sizeof(AP_PASS) - 1 <= 63,
               "AP_PASS must have 8..63 characters (WPA2), otherwise softAP() fails");
 
 // ---- Objects ---------------------------------------------------------------
+#if defined(ESP8266)
 // The ESP8266 DMA method always sends data on GPIO3 (RX0).
 NeoPixelBus<NeoGrbFeature, NeoEsp8266Dma800KbpsMethod> strip(LED_COUNT);
+#else
+// ESP32-C3: the RMT peripheral sends the data, on any GPIO. Default: GPIO10.
+// Do not use GPIO2, 8 or 9 (boot pins) or 18, 19 (USB).
+#ifndef LED_PIN
+#define LED_PIN 10
+#endif
+NeoPixelBus<NeoGrbFeature, NeoEsp32Rmt0Ws2812xMethod> strip(LED_COUNT, LED_PIN);
+#endif
 WebPortal portal(AP_SSID, AP_PASS);
 Animation *animation = nullptr; // created in setup(), when millis() is valid
 
@@ -43,7 +52,7 @@ static void showFrame()
 
 void setup()
 {
-    strip.Begin(); // configures I2S DMA: must run after the SDK is initialised
+    strip.Begin(); // configures DMA / RMT: must run after the SDK is initialised
     strip.Show();
     portal.begin();
 

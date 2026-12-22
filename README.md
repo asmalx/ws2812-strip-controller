@@ -29,7 +29,7 @@ starts its own Wi-Fi network, and the settings page opens when you connect.
 ```bash
 pip install -r requirements-dev.txt   # PlatformIO and gcovr
 cp secrets.ini.example secrets.ini    # then set your Wi-Fi password in secrets.ini
-pio run -t upload                     # build and flash
+pio run -t upload                     # build and flash (ESP32-C3; ESP8266: -e esp8266)
 ```
 
 Connect your phone to the `LED-Config` Wi-Fi network. The settings page opens.
@@ -38,9 +38,9 @@ Connect your phone to the `LED-Config` Wi-Fi network. The settings page opens.
 
 | Item | Notes |
 |------|-------|
-| Board | ESP8285 module (ESP-01M, ESP-M3) or any ESP8266 board. For another board, change `board` in `platformio.ini`. |
+| Board | **ESP32-C3** (for example "C3 Super Mini"), env `esp32c3`, the default. Or an **ESP8285/ESP8266** module (ESP-01M, ESP-M3), env `esp8266`. For another board of the same chip, change `board` in `platformio.ini`. |
 | LEDs | WS2812 or WS2812B strip. The default is **99 LEDs** (`LED_COUNT` in `src/main.cpp`, maximum 255). |
-| Data pin | **GPIO3 (RX0)**. The NeoPixelBus DMA method always uses this pin. |
+| Data pin | ESP32-C3: **GPIO10** (change `-DLED_PIN=10` in `platformio.ini`; do not use GPIO2, 8, 9, 18, 19). ESP8266: **GPIO3 (RX0)**; the NeoPixelBus DMA method always uses this pin. |
 | Power | 5 V. One LED uses up to 60 mA at full white. The effects use much less. |
 
 Wiring:
@@ -50,16 +50,20 @@ Wiring:
                 └── 3.3V regulator ── ESP VCC
 5V supply (−) ──┬──────────────────── LED strip GND
                 └──────────────────── ESP GND
-ESP GPIO3 (RX) ──── 330 Ω ─────────── LED strip DIN
+ESP data pin ────── 330 Ω ─────────── LED strip DIN   (C3: GPIO10, ESP8266: GPIO3)
 ```
+
+On a C3 Super Mini, you can feed the 5 V supply into the **5V** pin; the board has its own 3.3 V regulator.
+Do not connect USB and the 5 V supply at the same time.
 
 Important:
 
 - Connect the ESP ground to the strip ground.
 - Put a 500–1000 µF capacitor across the strip power input.
 - A 3.3 V data signal usually works. For long data wires, add a level shifter (for example 74AHCT125).
-- GPIO3 is also the serial RX pin. You cannot use `Serial` when the strip operates.
+- ESP8266: GPIO3 is also the serial RX pin. You cannot use `Serial` when the strip operates.
   If flashing fails, disconnect the strip data wire during the upload.
+- ESP32-C3 Super Mini: many of these boards have a weak antenna, so the firmware sets the Wi-Fi power to 8.5 dBm.
 
 ## Build and flash
 
@@ -76,15 +80,24 @@ To get the same tool versions as CI, run `pip install -r requirements-dev.txt`.
    Git ignores `secrets.ini`, so your password does not go into the repository.
    If there is no `secrets.ini`, the build shows a warning and uses the placeholder password `change-me-please`.
 
-2. Build and flash:
+2. Build and flash. The default board is the ESP32-C3 (`default_envs` in `platformio.ini`):
 
    ```bash
-   pio run                  # build only
-   pio run -t upload        # build and flash over USB serial
-   pio device monitor       # serial monitor, 74880 baud (boot messages only)
+   pio run                      # build only
+   pio run -t upload            # build and flash
+   pio device monitor           # serial monitor (C3: 115200 baud)
+   pio run -e esp8266 -t upload # the ESP8266 board
    ```
 
-The firmware file is `.pio/build/esp8266/firmware.bin`.
+   In VS Code: select the env in the PlatformIO toolbar (bottom bar, "Default (…)" or "env:esp32c3"),
+   then press **Upload** (→) and **Serial Monitor** (plug).
+
+   - **ESP32-C3:** flash over the USB-C port of the board. No adapter is needed.
+     If the upload does not start, hold the **BOOT** button, press and release **RESET**
+     (or plug in the USB cable), then release BOOT and try again.
+   - **ESP8266:** use a USB–serial adapter. Connect GPIO0 to GND and reset the board before the upload.
+
+The firmware file is `.pio/build/<env>/firmware.bin`.
 
 ## Use the controller
 
@@ -419,7 +432,7 @@ The code in `lib/effects` does not use Arduino. Thus the unit tests and the emul
 ## Project layout
 
 ```
-platformio.ini          PlatformIO configuration (esp8266 and native test environments)
+platformio.ini          PlatformIO configuration (esp32c3, esp8266 and native test environments)
 secrets.ini.example     template for secrets.ini (Wi-Fi name and password, git-ignored)
 requirements-dev.txt    Python tools for build, tests and coverage
 lib/effects/src/        effect engine, no Arduino dependency
@@ -429,7 +442,7 @@ lib/effects/src/        effect engine, no Arduino dependency
   modes.*                 Frame, Param, Mode, and the list of modes
   modes/                  the effects, one file each with its settings; kit.h has integer tools
   animation.*             main color movement, mode switching
-src/                    ESP8266 code
+src/                    ESP8266 / ESP32-C3 code
   main.cpp                configuration, setup(), loop(), frame timing
   web_portal.*            Wi-Fi access point, captive portal, HTTP API
   web_page.h              settings page (HTML)

@@ -25,13 +25,16 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Build
         run: |
-          pio run -e esp8266
-          cp .pio/build/esp8266/firmware.bin "ws2812-strip-controller-${GITHUB_REF_NAME}.bin"
+          for env in esp8266 esp32c3; do
+            pio run -e "$env"
+            cp ".pio/build/$env/firmware.bin" "ws2812-strip-controller-${GITHUB_REF_NAME}-$env.bin"
+          done
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            "ws2812-strip-controller-${GITHUB_REF_NAME}.bin" \
+            "ws2812-strip-controller-${GITHUB_REF_NAME}-esp8266.bin" \
+            "ws2812-strip-controller-${GITHUB_REF_NAME}-esp32c3.bin" \
             --title "$GITHUB_REF_NAME" --generate-notes \
             --notes "Firmware is built with the placeholder Wi-Fi password. Build from source with your own secrets.ini for real use."
