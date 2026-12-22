@@ -109,10 +109,10 @@ The firmware file is `.pio/build/<env>/firmware.bin`.
 
 | Setting | Range | Default | What it does |
 |---------|-------|---------|--------------|
-| Color change time | 1–1800 s | 6 s | Time for the main color to move to the next random color. |
-| Mode time | 1–3600 s | 10 s | Time that each checked mode stays on. Then the next checked mode starts. |
+| Color change time | 1–1800 s | 300 s | Time for the main color to move to the next random color. |
+| Mode time | 1–7200 s | 6000 s | Time that each checked mode stays on. Then the next checked mode starts. |
 | Random variation | 0–100 % | 0 % | When the cycle starts a mode, its settings get random values near your values. 0 % = your values. 100 % = fully random. The random values always stay in a range that looks good for each setting. **Show** and a moved slider use your values. The card of the mode on the strip shows the values in use now (*now …*). |
-| Modes | one card for each mode | mode 1 | The checkbox puts the mode in the cycle. One mode always stays checked. **Show** starts the mode now. Open the card to change the settings of the mode (see [Effects](#effects)). The mode on the strip has a green *now* mark. |
+| Modes | one card for each mode | all modes | The checkbox puts the mode in the cycle. One mode always stays checked. **Show** starts the mode now. Open the card to change the settings of the mode (see [Effects](#effects)). The mode on the strip has a green *now* mark. |
 
 Each mode has its own settings. For example, each noise mode has its own speed: 0.01–50 rows/s, default 5 rows/s.
 The speed slider is logarithmic, so you can set very slow speeds. The strip always shows 50 frames per second,
@@ -141,7 +141,7 @@ Values outside the range change to the nearest limit. Unknown modes and settings
 `/state` example (shortened):
 
 ```json
-{"colorPeriodSec":6,"modePeriodSec":10,"variation":0,"modesMask":1,"mode":0,"live":[500,47,0],
+{"colorPeriodSec":300,"modePeriodSec":6000,"variation":0,"modesMask":524287,"mode":0,"live":[500,47,0],
  "modes":[{"name":"clouds","params":[{"name":"speed (rows/s)","min":1,"max":5000,"decimals":2,"value":500,"log":true}, ...]},
           {"name":"fireworks","params":[{"name":"sparks","min":3,"max":30,"decimals":0,"value":12}, ...]}, ...]}
 ```

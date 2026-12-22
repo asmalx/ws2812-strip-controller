@@ -22,6 +22,7 @@ static uint32_t renderHash(uint8_t mode, Settings s = Settings())
 {
     s.setModesMask(1 << mode);
     s.setModePeriod(3600);
+    s.setColorPeriod(6); // the checksums below were made with this colour time
     Animation a(LEDS, 21, 0);
     Rgb out[LEDS];
     uint32_t hash = 2166136261u;

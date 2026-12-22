@@ -8,9 +8,9 @@ void tearDown() {}
 void test_defaults()
 {
     Settings s;
-    TEST_ASSERT_EQUAL_UINT16(6, s.colorPeriodSec);
-    TEST_ASSERT_EQUAL_UINT16(10, s.modePeriodSec);
-    TEST_ASSERT_EQUAL_UINT8(1, s.modesMask);
+    TEST_ASSERT_EQUAL_UINT16(300, s.colorPeriodSec);
+    TEST_ASSERT_EQUAL_UINT16(6000, s.modePeriodSec);
+    TEST_ASSERT_EQUAL_UINT32((1UL << MODE_COUNT) - 1, s.modesMask); // all modes
 }
 
 void test_noise_speed_is_a_mode_setting()
@@ -41,7 +41,7 @@ void test_periods_are_clamped()
     s.setModePeriod(-1);
     TEST_ASSERT_EQUAL_UINT16(1, s.modePeriodSec);
     s.setModePeriod(70000); // more than uint16 max: must not wrap around
-    TEST_ASSERT_EQUAL_UINT16(3600, s.modePeriodSec);
+    TEST_ASSERT_EQUAL_UINT16(7200, s.modePeriodSec);
 }
 
 void test_modes_mask_never_empty()

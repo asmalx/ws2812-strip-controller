@@ -15,10 +15,10 @@ def _parse(names: list[str]) -> argparse.Namespace:
     p.add_argument("--leds", type=int, default=99, help="number of LEDs (1..255)")
     p.add_argument("--seed", type=int, default=21, help="random seed (the firmware uses 21)")
     p.add_argument("--speed", type=float, default=5, help="noise movement of the modes with a speed setting, rows per second (0.01..50)")
-    p.add_argument("--color-period", type=int, default=6, help="colour change time, seconds")
-    p.add_argument("--mode-period", type=int, default=10, help="time per mode, seconds")
-    p.add_argument("--modes", default="cloud",
-                   help="firmware modes to cycle, comma separated: " + ",".join(names))
+    p.add_argument("--color-period", type=int, default=300, help="colour change time, seconds")
+    p.add_argument("--mode-period", type=int, default=6000, help="time per mode, seconds")
+    p.add_argument("--modes", default=None,
+                   help="firmware modes to cycle, comma separated (default: all): " + ",".join(names))
     p.add_argument("--prototype", choices=sorted(PROTOTYPES), help="use a Python prototype mode")
     p.add_argument("--web", type=int, nargs="?", const=8000, metavar="PORT",
                    help="also serve the device settings page on http://127.0.0.1:PORT (default 8000)")
@@ -52,10 +52,11 @@ def main() -> None:
                 s.params[m][i] = round(args.speed * 100)
     s.color_period_sec = args.color_period
     s.mode_period_sec = args.mode_period
-    try:
-        s.modes_mask = sum(1 << names.index(m.strip()) for m in args.modes.split(","))
-    except ValueError:
-        raise SystemExit(f"unknown mode in --modes; use: {', '.join(names)}")
+    if args.modes:  # otherwise all modes, like the firmware
+        try:
+            s.modes_mask = sum(1 << names.index(m.strip()) for m in args.modes.split(","))
+        except ValueError:
+            raise SystemExit(f"unknown mode in --modes; use: {', '.join(names)}")
     sim.prototype = args.prototype
 
     if args.command == "export":

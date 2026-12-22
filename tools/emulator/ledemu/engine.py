@@ -71,10 +71,10 @@ def default_params() -> list[list[int]]:
 class Settings:
     """The same settings as the web page. Values are clamped by the engine."""
 
-    color_period_sec: int = 6
-    mode_period_sec: int = 10
+    color_period_sec: int = 300
+    mode_period_sec: int = 6000
     variation: int = 0  # %: random mode settings when the cycle starts a mode
-    modes_mask: int = 0b001
+    modes_mask: int = field(default_factory=lambda: (1 << dll().mode_count()) - 1)  # all modes
     params: list[list[int]] = field(default_factory=lambda: default_params())  # [mode][index]
 
 

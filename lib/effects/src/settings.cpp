@@ -11,6 +11,7 @@ static long clampLong(long value, long lo, long hi)
 }
 
 Settings::Settings()
+    : modesMask((1UL << MODE_COUNT) - 1)
 {
     for (uint8_t m = 0; m < MAX_MODES; m++)
         for (uint8_t i = 0; i < MAX_PARAMS; i++)

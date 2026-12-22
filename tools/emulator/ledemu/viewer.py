@@ -58,7 +58,7 @@ class Viewer:
         }
         sliders = [
             ("Color change time (s)", "color_period_sec", 1, 1800),
-            ("Mode time (s)", "mode_period_sec", 1, 3600),
+            ("Mode time (s)", "mode_period_sec", 1, 7200),
             ("Random variation (%)", "variation", 0, 100),
             ("Time scale (x)", "time_scale", 0.1, 50),
         ]
